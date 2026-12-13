@@ -19,7 +19,10 @@
 //!
 //! Пример запуска на настольной платформе: [`run_desktop`].
 
-#![forbid(unsafe_code)]
+// Запрет unsafe на весь крейт. Единственное исключение — FFI-точка входа Android
+// (`android_main`): она требует атрибута `#[unsafe(no_mangle)]` и вынесена
+// в отдельный модуль с локальным `#[allow(unsafe_code)]`.
+#![deny(unsafe_code)]
 
 pub mod app;
 pub mod logging;
@@ -53,24 +56,37 @@ pub fn run_desktop() -> eframe::Result<()> {
 ///
 /// `AndroidApp` передаётся в winit через `event_loop_builder`: eframe 0.29 не хранит
 /// ссылку на Activity глобально, её нужно передать явно при создании event loop.
+///
+/// Модуль вынесен отдельно, чтобы единственное в крейте использование
+/// `#[unsafe(no_mangle)]` (требование FFI, начиная с Rust 1.82 атрибут обязан
+/// быть «unsafe») было локализовано одним `#[allow(unsafe_code)]`.
 #[cfg(target_os = "android")]
-#[no_mangle]
-pub fn android_main(app: winit::platform::android::activity::AndroidApp) {
+#[allow(unsafe_code)]
+mod android_entry {
+    use winit::platform::android::activity::AndroidApp;
     use winit::platform::android::EventLoopBuilderExtAndroid;
 
-    let options = eframe::NativeOptions {
-        event_loop_builder: Some(Box::new(move |builder| {
-            builder.with_android_app(app);
-        })),
-        viewport: eframe::egui::ViewportBuilder::default().with_title("ZeroTier"),
-        ..Default::default()
-    };
+    use crate::ZeroTierApp;
 
-    if let Err(err) = eframe::run_native(
-        "ZeroTier",
-        options,
-        Box::new(|cc| Ok(Box::new(ZeroTierApp::new(cc)))),
-    ) {
-        log::error!(target: "android", "eframe остановился: {err}");
+    #[unsafe(no_mangle)]
+    pub fn android_main(app: AndroidApp) {
+        let options = eframe::NativeOptions {
+            event_loop_builder: Some(Box::new(move |builder| {
+                builder.with_android_app(app);
+            })),
+            viewport: eframe::egui::ViewportBuilder::default().with_title("ZeroTier"),
+            ..Default::default()
+        };
+
+        if let Err(err) = eframe::run_native(
+            "ZeroTier",
+            options,
+            Box::new(|cc| Ok(Box::new(ZeroTierApp::new(cc)))),
+        ) {
+            log::error!(target: "android", "eframe остановился: {err}");
+        }
     }
 }
+
+#[cfg(target_os = "android")]
+pub use android_entry::android_main;

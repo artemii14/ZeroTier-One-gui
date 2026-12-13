@@ -2,7 +2,7 @@
 name = "zerotier-gui"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.79"
+rust-version = "1.82"
 description = "Лёгкий кроссплатформенный GUI-клиент для управления сетями ZeroTier One"
 license = "MIT"
 readme = "README.md"
