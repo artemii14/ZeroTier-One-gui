@@ -170,3 +170,36 @@ jobs:
       - name: Упасть, если не собралось
         if: steps.build.outcome != 'success'
         run: exit 1
+
+  format:
+    name: Автоформатирование (rustfmt)
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref != 'main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: cargo fmt --all
+        continue-on-error: true
+        run: cargo fmt --all
+
+      - name: Закоммитить результат форматирования
+        run: |
+          if git diff --quiet; then
+            echo "форматирование не требуется"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -am "style: cargo fmt"
+          git push origin HEAD:${{ github.event.pull_request.head.ref }}

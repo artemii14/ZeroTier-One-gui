@@ -10,11 +10,6 @@ use eframe::egui::{
 
 use super::theme::{mix, palette, tint, Palette};
 
-/// Карточка: фон, рамка, скругление, внутренние отступы.
-pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
-    card_with(ui, palette(ui.visuals().dark_mode), add)
-}
-
 /// Карточка с явно заданной палитрой (когда `ui.visuals()` недоступен заранее).
 pub fn card_with<R>(ui: &mut Ui, p: &Palette, add: impl FnOnce(&mut Ui) -> R) -> R {
     egui::Frame::none()

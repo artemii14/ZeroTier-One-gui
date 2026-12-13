@@ -188,8 +188,11 @@ cargo clippy --all-targets
 cargo fmt --check
 ```
 
-Те же шаги выполняет GitHub Actions (`.github/workflows/ci.yml`) на Linux и Windows:
-`cargo fmt --check`, `cargo clippy`, `cargo test`, `cargo build --release`.
+Те же шаги выполняет GitHub Actions (`.github/workflows/ci.yml`):
+* **Linux** — `cargo check`, `cargo fmt --check`, `cargo clippy`, `cargo test`, `cargo build --release`;
+* **Windows** — `cargo build --release`;
+* **format** — на PR из этой же репозитории CI сам применяет `cargo fmt` и коммитит результат,
+  поэтому стиль всегда соответствует `rustfmt.toml` (max_width = 100).
 Локально без Rust-тулчейна проверить нечего, но CI — единственный честный способ
 убедиться, что код компилируется на целевых платформах.
 

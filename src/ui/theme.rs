@@ -198,8 +198,11 @@ mod tests {
 
     #[test]
     fn tint_keeps_rgb_and_sets_alpha() {
+        // Color32 внутри хранит премультиплицированные каналы, поэтому
+        // сравниваем результат целиком с эталоном, а не отдельные r/g/b.
         let color = tint(Color32::from_rgb(10, 20, 30), 0.5);
-        assert_eq!((color.r(), color.g(), color.b()), (10, 20, 30));
+        assert_eq!(color, Color32::from_rgba_unmultiplied(10, 20, 30, 128));
         assert_eq!(color.a(), 128);
+        assert_eq!(tint(Color32::from_rgb(1, 2, 3), 1.0).a(), 255);
     }
 }
