@@ -7,6 +7,8 @@ on:
 
 env:
   CARGO_TERM_COLOR: never
+  # GitHub CLI должен знать репозиторий даже без checkout (например, в job «prepare»).
+  GH_REPO: ${{ github.repository }}
   # Номер PR, в который пишется диагностика при падении (лог-файлы Actions API
   # недоступны из некоторых окружений, поэтому хвост лога уходит в PR).
   DIAG_PR: "1"
