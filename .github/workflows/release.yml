@@ -7,13 +7,72 @@ on:
 
 env:
   CARGO_TERM_COLOR: never
+  # Номер PR, в который пишется диагностика при падении (лог-файлы Actions API
+  # недоступны из некоторых окружений, поэтому хвост лога уходит в PR).
+  DIAG_PR: "1"
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
+  prepare:
+    name: Создать релиз
+    runs-on: ubuntu-latest
+    steps:
+      - name: Создать релиз, если его ещё нет
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -uo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "релиз $TAG уже существует"
+            exit 0
+          fi
+          cat > notes.md <<'EOF'
+          Готовые сборки клиента **ZeroTier GUI**.
+
+          Ассеты появляются по мере завершения джоб: Linux (tar.gz), Windows (.exe), Android (.apk).
+
+          ### Как запустить
+
+          **Linux**
+          ```bash
+          tar -xzf zerotier-gui-linux-x86_64.tar.gz && ./zerotier-gui
+          ```
+
+          **Windows** — запустить `zerotier-gui-windows-x86_64.exe`
+          (SmartScreen: «Подробнее» → «Выполнить в любом случае»).
+
+          **Android** — `adb install -r zerotier-gui.apk`, затем на компьютере
+          `adb reverse tcp:9993 tcp:9993` и вставить токен в «Настройки → Токен».
+
+          ### Что нужно знать
+
+          * клиент работает с локальным API ZeroTier One (`http://127.0.0.1:9993`);
+          * если демона нет — включите **демо-режим** на главном экране, интерфейс
+            останется полностью работоспособным;
+          * токен нигде не сохраняется на диск;
+          * исходники, архитектура и инструкции по сборке — в README репозитория.
+          EOF
+          if ! gh release create "$TAG" --title "ZeroTier GUI $TAG" --notes-file notes.md 2>err.txt; then
+            echo "не удалось создать релиз:" >&2
+            cat err.txt >&2
+            {
+              echo "### Release: не удалось создать релиз \`$TAG\`"
+              echo '```'
+              cat err.txt
+              echo '```'
+            } > diag.md
+            gh pr comment "$DIAG_PR" --body-file diag.md || true
+            exit 1
+          fi
+          gh release view "$TAG" --json url --jq .url
+
   linux:
     name: Linux x86_64
+    needs: prepare
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,22 +92,33 @@ jobs:
           set -o pipefail
           cargo build --release 2>&1 | tee build.log
 
-      - name: Упаковать
+      - name: Приложить к релизу
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
         run: |
           mkdir -p dist
           tar -czf dist/zerotier-gui-linux-x86_64.tar.gz -C target/release zerotier-gui
-          cp build.log dist/linux-build.log
           ls -lh dist
+          gh release upload "$TAG" dist/zerotier-gui-linux-x86_64.tar.gz --clobber
 
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: linux
-          path: dist/*
-          if-no-files-found: warn
+      - name: Диагностика при падении
+        if: failure()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "### Release / Linux: сборка упала"
+            echo '```'
+            tail -n 60 build.log 2>/dev/null || echo "лога нет"
+            echo '```'
+          } > diag.md
+          gh pr comment "$DIAG_PR" --body-file diag.md
 
   windows:
     name: Windows x86_64
+    needs: prepare
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -61,23 +131,35 @@ jobs:
           set -o pipefail
           cargo build --release 2>&1 | tee build-win.log
 
-      - name: Упаковать
+      - name: Приложить к релизу
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
         run: |
           mkdir -p dist
           cp target/release/zerotier-gui.exe dist/zerotier-gui-windows-x86_64.exe
-          cp build-win.log dist/windows-build.log
           ls -lh dist
+          gh release upload "$TAG" dist/zerotier-gui-windows-x86_64.exe --clobber
 
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: windows
-          path: dist/*
-          if-no-files-found: warn
+      - name: Диагностика при падении
+        if: failure()
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "### Release / Windows: сборка упала"
+            echo '```'
+            tail -n 60 build-win.log 2>/dev/null || echo "лога нет"
+            echo '```'
+          } > diag.md
+          gh pr comment "$DIAG_PR" --body-file diag.md
 
   android:
     name: Android APK
+    needs: prepare
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -89,7 +171,6 @@ jobs:
           set -euo pipefail
           NDK_DIR="$(ls -d "${ANDROID_HOME}"/ndk/* 2>/dev/null | sort -V | tail -1 || true)"
           if [ -z "${NDK_DIR:-}" ]; then
-            echo "NDK не найден в образе, ставлю через sdkmanager"
             yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" >/dev/null || true
             NDK_DIR="${ANDROID_HOME}/ndk/27.0.12077973"
           fi
@@ -98,101 +179,45 @@ jobs:
           rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
 
       - name: Установить cargo-apk
-        run: cargo install cargo-apk --locked
+        run: |
+          set -o pipefail
+          cargo install cargo-apk --locked 2>&1 | tee install-apk.log
 
       - name: cargo apk build --release
         run: |
           set -o pipefail
           cargo apk build --release 2>&1 | tee build-android.log
 
-      - name: Упаковать APK
-        if: always()
-        run: |
-          mkdir -p dist
-          find target/release/apk -name "*.apk" -exec cp {} dist/ \; 2>/dev/null || true
-          cp build-android.log dist/android-build.log 2>/dev/null || true
-          ls -lh dist || true
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: android
-          path: dist/*
-          if-no-files-found: warn
-
-  publish:
-    name: Публикация релиза
-    needs: [linux, windows, android]
-    if: always() && startsWith(github.ref, 'refs/tags/')
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        continue-on-error: true
-        with:
-          path: dist
-          merge-multiple: true
-
-      - name: Собрать заметки к релизу
-        env:
-          LINUX: ${{ needs.linux.result }}
-          WINDOWS: ${{ needs.windows.result }}
-          ANDROID: ${{ needs.android.result }}
-        run: |
-          {
-            echo "Готовые сборки клиента ZeroTier GUI."
-            echo
-            echo "| Сборка | Статус | Файл |"
-            echo "|---|---|---|"
-            echo "| Linux x86_64 | ${LINUX} | \`zerotier-gui-linux-x86_64.tar.gz\` |"
-            echo "| Windows x86_64 | ${WINDOWS} | \`zerotier-gui-windows-x86_64.exe\` |"
-            echo "| Android APK | ${ANDROID} | \`*.apk\` |"
-            echo
-            echo "## Как запустить"
-            echo
-            echo "**Linux:**"
-            echo '```bash'
-            echo "tar -xzf zerotier-gui-linux-x86_64.tar.gz && ./zerotier-gui"
-            echo '```'
-            echo
-            echo "**Windows:** запустить \`zerotier-gui-windows-x86_64.exe\`"
-            echo "(SmartScreen: «Подробнее» → «Выполнить в любом случае»)."
-            echo
-            echo "**Android:** \`adb install -r zerotier-gui.apk\`; на компьютере \`adb reverse tcp:9993 tcp:9993\`,"
-            echo "затем вставить токен в «Настройки → Токен»."
-            echo
-            echo "Приложение работает с локальным API ZeroTier One (\`http://127.0.0.1:9993\`)."
-            echo "Если демона нет — включите демо-режим на главном экране."
-            echo
-            echo "Исходники и инструкции — в README репозитория. Собрано из коммита \`${GITHUB_SHA}\`."
-            for pair in "linux linux-build.log" "windows windows-build.log" "android android-build.log"; do
-              set -- $pair
-              if [ -s "dist/$2" ]; then
-                echo
-                echo "<details><summary>Лог сборки: $1</summary>"
-                echo
-                echo '```'
-                tail -n 25 "dist/$2"
-                echo '```'
-                echo "</details>"
-              fi
-            done
-          } > notes.md
-          head -c 2000 dist/android-build.log 2>/dev/null > /tmp/android-head.txt || true
-          cat notes.md
-
-      - name: Создать релиз и приложить файлы
+      - name: Приложить APK к релизу
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          set -eu
-          gh release view "$TAG" >/dev/null 2>&1 || \
-            gh release create "$TAG" --title "ZeroTier GUI $TAG" --notes-file notes.md
-          FILES=()
-          for f in dist/zerotier-gui-linux-x86_64.tar.gz dist/zerotier-gui-windows-x86_64.exe dist/*.apk; do
-            [ -f "$f" ] && FILES+=("$f")
-          done
-          if [ ${#FILES[@]} -gt 0 ]; then
-            gh release upload "$TAG" "${FILES[@]}" --clobber
+          set -euo pipefail
+          shopt -s nullglob
+          files=(target/release/apk/*.apk)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "APK не найден" >&2
+            exit 1
           fi
-          gh release view "$TAG" --json assets --jq '.assets[].name'
+          ls -lh "${files[@]}"
+          gh release upload "$TAG" "${files[@]}" --clobber
+
+      - name: Диагностика при падении
+        if: failure()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "### Release / Android: сборка упала"
+            for f in install-apk.log build-android.log; do
+              echo "<details><summary>$f</summary>"
+              echo
+              echo '```'
+              tail -n 80 "$f" 2>/dev/null || echo "лога нет"
+              echo '```'
+              echo "</details>"
+            done
+          } > diag.md
+          gh pr comment "$DIAG_PR" --body-file diag.md

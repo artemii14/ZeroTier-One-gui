@@ -74,6 +74,8 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         if: steps.build.outcome == 'success'
+        # Хранилище артефактов у аккаунта ограничено — не валим из-за этого CI.
+        continue-on-error: true
         with:
           name: zerotier-gui-linux
           path: target/release/zerotier-gui
@@ -151,6 +153,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         if: steps.build.outcome == 'success'
+        continue-on-error: true
         with:
           name: zerotier-gui-windows
           path: target/release/zerotier-gui.exe
