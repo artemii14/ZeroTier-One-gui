@@ -7,12 +7,16 @@ on:
   workflow_dispatch:
 
 env:
-  CARGO_TERM_COLOR: always
+  CARGO_TERM_COLOR: never
   RUST_BACKTRACE: 1
+
+permissions:
+  contents: read
+  pull-requests: write
 
 jobs:
   linux:
-    name: Linux (fmt, clippy, test, build)
+    name: Linux (build + tests)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,19 +34,69 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: rustfmt (информативно)
+      - name: cargo check
+        id: check
         continue-on-error: true
-        run: cargo fmt --all --check
+        run: cargo check --all-targets 2>&1 | tee check.log
 
-      - name: clippy (информативно)
+      - name: rustfmt
+        id: fmt
         continue-on-error: true
-        run: cargo clippy --all-targets
+        run: cargo fmt --all -- --check 2>&1 | tee fmt.log
+
+      - name: clippy
+        id: clippy
+        continue-on-error: true
+        run: cargo clippy --all-targets 2>&1 | tee clippy.log
 
       - name: tests
-        run: cargo test --all-targets
+        id: tests
+        if: steps.check.outcome == 'success'
+        continue-on-error: true
+        run: cargo test --all-targets 2>&1 | tee test.log
 
       - name: release build
-        run: cargo build --release
+        id: build
+        if: steps.check.outcome == 'success'
+        continue-on-error: true
+        run: cargo build --release 2>&1 | tee build.log
+
+      - name: Опубликовать вывод в PR
+        if: always() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          CHECK: ${{ steps.check.outcome }}
+          FMT: ${{ steps.fmt.outcome }}
+          CLIPPY: ${{ steps.clippy.outcome }}
+          TESTS: ${{ steps.tests.outcome }}
+          BUILD: ${{ steps.build.outcome }}
+        run: |
+          {
+            echo "### CI: Linux — check=${CHECK} fmt=${FMT} clippy=${CLIPPY} tests=${TESTS} build=${BUILD}"
+            echo
+            for f in check fmt clippy test build; do
+              if [ -s "$f.log" ]; then
+                echo "<details><summary>$f.log (последние 200 строк)</summary>"
+                echo
+                echo '```'
+                tail -n 200 "$f.log"
+                echo '```'
+                echo
+                echo "</details>"
+              fi
+            done
+          } > report.md
+          wc -c report.md
+          # Тело комментария ограничено 65536 символов — обрезаем с конца.
+          head -c 60000 report.md > report-trunc.md
+          gh pr comment "$PR" --body-file report-trunc.md || true
+
+      - name: Упасть, если не собралось
+        if: steps.check.outcome != 'success' || steps.tests.outcome == 'failure' || steps.build.outcome == 'failure'
+        run: |
+          echo "сборка/тесты не прошли" >&2
+          exit 1
 
   windows:
     name: Windows (build)
@@ -55,4 +109,31 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: build
-        run: cargo build --release
+        id: build
+        continue-on-error: true
+        shell: bash
+        run: cargo build --release 2>&1 | tee build-win.log
+
+      - name: Опубликовать вывод в PR
+        if: always() && github.event_name == 'pull_request'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          BUILD: ${{ steps.build.outcome }}
+        run: |
+          {
+            echo "### CI: Windows — build=${BUILD}"
+            echo
+            if [ -s build-win.log ]; then
+              echo '```'
+              tail -n 200 build-win.log
+              echo '```'
+            fi
+          } > report-win.md
+          head -c 60000 report-win.md > report-win-trunc.md
+          gh pr comment "$PR" --body-file report-win-trunc.md || true
+
+      - name: Упасть, если не собралось
+        if: steps.build.outcome != 'success'
+        run: exit 1
