@@ -86,6 +86,14 @@ jobs:
           {
             echo "### Linux: check=${CHECK} fmt=${FMT} clippy=${CLIPPY} tests=${TESTS} build=${BUILD}"
             echo
+            echo "#### Итоги"
+            echo '```'
+            rustc --version
+            grep -h "^test result" test.log 2>/dev/null || true
+            if [ -f target/release/zerotier-gui ]; then
+              ls -lh target/release/zerotier-gui | awk '{print "бинарник: " $5}'
+            fi
+            echo '```'
             echo "#### Ошибки и предупреждения"
             echo '```'
             grep -hE "^(error|warning)" check.log clippy.log test.log build.log 2>/dev/null | head -n 120 || true
