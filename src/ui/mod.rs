@@ -242,7 +242,7 @@ impl ZeroTierApp {
 
     fn content(&mut self, ctx: &egui::Context) {
         let p = *theme::palette(self.state.settings.dark);
-        let margin_x = if compact(ctx) { 14.0 } else { 24.0 };
+        let margin_x = if is_compact(ctx) { 14.0 } else { 24.0 };
 
         egui::CentralPanel::default()
             .frame(

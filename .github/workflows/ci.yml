@@ -37,30 +37,40 @@ jobs:
       - name: cargo check
         id: check
         continue-on-error: true
-        run: cargo check --all-targets --message-format short 2>&1 | tee check.log
+        run: |
+          set -o pipefail
+          cargo check --all-targets --message-format short 2>&1 | tee check.log
 
       - name: rustfmt
         id: fmt
         continue-on-error: true
-        run: cargo fmt --all -- --check 2>&1 | tee fmt.log
+        run: |
+          set -o pipefail
+          cargo fmt --all -- --check 2>&1 | tee fmt.log
 
       - name: clippy
         id: clippy
         if: steps.check.outcome == 'success'
         continue-on-error: true
-        run: cargo clippy --all-targets --message-format short 2>&1 | tee clippy.log
+        run: |
+          set -o pipefail
+          cargo clippy --all-targets --message-format short 2>&1 | tee clippy.log
 
       - name: tests
         id: tests
         if: steps.check.outcome == 'success'
         continue-on-error: true
-        run: cargo test --all-targets --message-format short 2>&1 | tee test.log
+        run: |
+          set -o pipefail
+          cargo test --all-targets --message-format short 2>&1 | tee test.log
 
       - name: release build
         id: build
         if: steps.check.outcome == 'success'
         continue-on-error: true
-        run: cargo build --release --message-format short 2>&1 | tee build.log
+        run: |
+          set -o pipefail
+          cargo build --release --message-format short 2>&1 | tee build.log
 
       - name: Опубликовать вывод в PR
         if: always() && github.event_name == 'pull_request'
@@ -120,7 +130,9 @@ jobs:
         id: build
         continue-on-error: true
         shell: bash
-        run: cargo build --release --message-format short 2>&1 | tee build-win.log
+        run: |
+          set -o pipefail
+          cargo build --release --message-format short 2>&1 | tee build-win.log
 
       - name: Опубликовать вывод в PR
         if: always() && github.event_name == 'pull_request'
