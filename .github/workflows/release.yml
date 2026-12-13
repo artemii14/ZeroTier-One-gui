@@ -168,12 +168,17 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
 
-      - name: NDK и Android-таргеты Rust
+      - name: Android SDK (platform 33, build-tools), NDK и Rust-таргеты
         run: |
           set -euo pipefail
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          # cargo-apk требует установленную платформу (android-33) и build-tools с aapt2.
+          yes | "$SDKMANAGER" "platforms;android-33" "build-tools;33.0.2" >/dev/null 2>&1 || \
+            "$SDKMANAGER" "platforms;android-33" "build-tools;33.0.2"
           NDK_DIR="$(ls -d "${ANDROID_HOME}"/ndk/* 2>/dev/null | sort -V | tail -1 || true)"
           if [ -z "${NDK_DIR:-}" ]; then
-            yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" >/dev/null || true
+            yes | "$SDKMANAGER" "ndk;27.0.12077973" >/dev/null 2>&1 || true
             NDK_DIR="${ANDROID_HOME}/ndk/27.0.12077973"
           fi
           echo "ANDROID_NDK_HOME=${NDK_DIR}" >> "$GITHUB_ENV"
