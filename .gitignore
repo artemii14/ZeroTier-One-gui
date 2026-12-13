@@ -1,0 +1,11 @@
+/target
+**/*.rs.bk
+*.apk
+*.aab
+*.dwarf
+android/res/mipmap-*/ic_launcher.png
+.idea/
+.vscode/
+.cargo/config.toml.local
+*.secret
+authtoken.secret

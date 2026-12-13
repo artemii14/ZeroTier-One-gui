@@ -1,0 +1,104 @@
+[package]
+name = "zerotier-gui"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.79"
+description = "Лёгкий кроссплатформенный GUI-клиент для управления сетями ZeroTier One"
+license = "MIT"
+readme = "README.md"
+publish = false
+
+[lib]
+name = "zerotier_gui"
+# cdylib нужен для Android (NativeActivity загружает `libzerotier_gui.so` и ищет `android_main`),
+# rlib — чтобы бинарник настольных платформ мог переиспользовать ту же библиотеку.
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "zerotier-gui"
+path = "src/main.rs"
+
+[dependencies]
+# --- бизнес-логика (не зависит от GUI) -------------------------------------
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+# TLS намеренно выключен: локальный API ZeroTier работает по обычному HTTP на 127.0.0.1.
+# Без rustls/openssl сборка быстрее, бинарник меньше, а системные зависимости не нужны
+# ни на Windows, ни на Android.
+reqwest = { version = "0.12", default-features = false, features = ["json"] }
+
+# --- GUI: настольные платформы ---------------------------------------------
+# glow (OpenGL 3.3 / OpenGL ES) вместо wgpu: в 3-4 раза быстрее компилируется,
+# не тянет wgpu/naga и отлично работает на старых GPU и в Android-эмуляторах.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+# Фичи по умолчанию: accesskit, default_fonts, glow, wayland, x11, winit/default.
+# Это проверенная конфигурация eframe; лишние зависимости (быстрый запуск шрифтов,
+# a11y) на десктопе не мешают.
+eframe = "0.29.1"
+
+# --- GUI: Android -----------------------------------------------------------
+# x11/wayland-фичи winit на Android не нужны и ломают кросс-сборку, поэтому
+# зависимость задана отдельно. backend — NativeActivity (его умеет собирать cargo-apk
+# без Gradle). Для GameActivity замените фичу на "android-game-activity".
+[target.'cfg(target_os = "android")'.dependencies]
+eframe = { version = "0.29.1", default-features = false, features = [
+    "default_fonts",
+    "glow",
+    "android-native-activity",
+] }
+winit = { version = "0.30", default-features = false, features = [
+    "android-native-activity",
+    "rwh_06",
+] }
+
+# --- Профили: минимальный вес и быстрая итерация ---------------------------
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+
+# --- Метаданные сборки APK (cargo-apk >= 0.9.6) ----------------------------
+# `cargo apk build --release` читает эту таблицу и генерирует AndroidManifest.xml.
+[package.metadata.android]
+package = "dev.zerotier.gui"
+apk_name = "zerotier-gui"
+build_targets = [
+    "aarch64-linux-android",
+    "armv7-linux-androideabi",
+    "x86_64-linux-android",
+]
+resources = "android/res"
+strip = "strip"
+
+[package.metadata.android.sdk]
+min_sdk_version = 24
+target_sdk_version = 33
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.INTERNET"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.ACCESS_NETWORK_STATE"
+
+[package.metadata.android.application]
+label = "ZeroTier"
+# Ключ понимает cargo-apk 1.0+; на 0.9.x он игнорируется — там при необходимости
+# используйте Gradle-вариант с собственным манифестом (см. docs/ANDROID.md).
+uses_cleartext_traffic = true
+
+[package.metadata.android.application.activity]
+config_changes = "orientation|keyboardHidden|screenSize|uiMode|density"
+# targetSdk 33 (Android 12+) требует явный android:exported у activity с intent-filter,
+# иначе установка падает с INSTALL_PARSE_FAILED_MANIFEST_MALFORMED.
+exported = true
