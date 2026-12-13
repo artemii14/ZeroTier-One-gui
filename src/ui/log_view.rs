@@ -4,7 +4,7 @@ use eframe::egui::{self, Color32, RichText, Ui};
 
 use super::theme::{palette, Palette};
 use super::widgets::{card_with, empty_state, hint, right_aligned};
-use crate::app::state::{LogFilter, AppState};
+use crate::app::state::{AppState, LogFilter};
 use crate::logging::{Entry, Level};
 
 /// Отрисовка вкладки «Журнал».
@@ -61,7 +61,10 @@ pub fn show(ui: &mut Ui, st: &mut AppState) {
             });
     });
 
-    hint(ui, "Хранятся последние записи; старые вытесняются автоматически.");
+    hint(
+        ui,
+        "Хранятся последние записи; старые вытесняются автоматически.",
+    );
 }
 
 fn log_row(ui: &mut Ui, entry: &Entry, p: &Palette) {
@@ -80,7 +83,11 @@ fn log_row(ui: &mut Ui, entry: &Entry, p: &Palette) {
                 .size(11.5)
                 .color(color),
         );
-        ui.label(RichText::new(entry.message.as_str()).size(12.5).color(p.text));
+        ui.label(
+            RichText::new(entry.message.as_str())
+                .size(12.5)
+                .color(p.text),
+        );
     });
 }
 

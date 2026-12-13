@@ -71,7 +71,10 @@ fn progress_card(ui: &mut Ui, st: &mut AppState, p: &Palette) {
                 );
             });
             right_aligned(ui, |ui| {
-                if ui.link(RichText::new("Открыть Central").size(12.5)).clicked() {
+                if ui
+                    .link(RichText::new("Открыть Central").size(12.5))
+                    .clicked()
+                {
                     ui.ctx()
                         .open_url(egui::OpenUrl::new_tab(guide_content::CENTRAL_URL));
                 }
@@ -88,7 +91,10 @@ fn progress_card(ui: &mut Ui, st: &mut AppState, p: &Palette) {
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             if ui
-                .add_enabled(completed > 0, egui::Button::new("Сбросить прогресс").small())
+                .add_enabled(
+                    completed > 0,
+                    egui::Button::new("Сбросить прогресс").small(),
+                )
                 .clicked()
             {
                 reset = true;
@@ -145,8 +151,7 @@ fn step_badge(ui: &mut Ui, number: usize, done: bool, p: &Palette) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(26.0, 26.0), egui::Sense::hover());
     let center = rect.center();
 
-    ui.painter()
-        .circle_filled(center, 13.0, tint(color, 0.18));
+    ui.painter().circle_filled(center, 13.0, tint(color, 0.18));
     ui.painter()
         .circle_stroke(center, 13.0, Stroke::new(1.0_f32, tint(color, 0.6)));
 

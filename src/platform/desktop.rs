@@ -6,7 +6,10 @@ use std::path::PathBuf;
 pub const FONTS_LINUX: &[(&str, &str)] = &[
     ("sans", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
     ("sans", "/usr/share/fonts/TTF/DejaVuSans.ttf"),
-    ("sans", "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf"),
+    (
+        "sans",
+        "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+    ),
     (
         "sans",
         "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
@@ -73,13 +76,23 @@ pub fn token_files() -> Vec<PathBuf> {
     #[cfg(target_os = "windows")]
     {
         if let Some(program_data) = std::env::var_os("ProgramData") {
-            paths.push(PathBuf::from(program_data).join("ZeroTier").join("One").join("authtoken.secret"));
+            paths.push(
+                PathBuf::from(program_data)
+                    .join("ZeroTier")
+                    .join("One")
+                    .join("authtoken.secret"),
+            );
         }
-        paths.push(
-            PathBuf::from(r"C:\ProgramData\ZeroTier\One\authtoken.secret"),
-        );
+        paths.push(PathBuf::from(
+            r"C:\ProgramData\ZeroTier\One\authtoken.secret",
+        ));
         if let Some(app_data) = std::env::var_os("APPDATA") {
-            paths.push(PathBuf::from(app_data).join("ZeroTier").join("One").join("authtoken.secret"));
+            paths.push(
+                PathBuf::from(app_data)
+                    .join("ZeroTier")
+                    .join("One")
+                    .join("authtoken.secret"),
+            );
         }
         if let Some(home) = home_dir() {
             paths.push(home.join(".zeroTierOneAuthToken"));

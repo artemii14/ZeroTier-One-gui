@@ -129,7 +129,11 @@ impl ZeroTierApp {
                             self.state.refresh();
                         }
                         let dark = self.state.settings.dark;
-                        let theme_button = if dark { "Светлая тема" } else { "Тёмная тема" };
+                        let theme_button = if dark {
+                            "Светлая тема"
+                        } else {
+                            "Тёмная тема"
+                        };
                         if ui.small_button(theme_button).clicked() {
                             self.state.set_dark(!dark);
                         }
@@ -149,9 +153,7 @@ impl ZeroTierApp {
                                 } else {
                                     format!("Node ID {address}")
                                 };
-                                ui.label(
-                                    RichText::new(text).monospace().size(12.0).color(p.muted),
-                                );
+                                ui.label(RichText::new(text).monospace().size(12.0).color(p.muted));
                             }
                         }
                     });
@@ -333,12 +335,7 @@ impl eframe::App for ZeroTierApp {
     fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
         let p = theme::palette(visuals.dark_mode);
         let [r, g, b, _] = p.bg.to_array();
-        [
-            r as f32 / 255.0,
-            g as f32 / 255.0,
-            b as f32 / 255.0,
-            1.0,
-        ]
+        [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, 1.0]
     }
 }
 

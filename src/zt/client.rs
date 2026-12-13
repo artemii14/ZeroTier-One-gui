@@ -112,10 +112,10 @@ impl ApiClient {
             .map_err(|err| ZtError::Json(format!("{err}; ответ: {}", truncate(&body, 160))))?;
 
         match value {
-            serde_json::Value::Array(items) => serde_json::from_value::<Vec<Network>>(
-                serde_json::Value::Array(items),
-            )
-            .map_err(|err| ZtError::Json(err.to_string())),
+            serde_json::Value::Array(items) => {
+                serde_json::from_value::<Vec<Network>>(serde_json::Value::Array(items))
+                    .map_err(|err| ZtError::Json(err.to_string()))
+            }
             serde_json::Value::Object(map) => {
                 let mut networks = Vec::with_capacity(map.len());
                 for (_key, item) in map {
@@ -185,7 +185,9 @@ pub fn normalize_base_url(raw: &str) -> Result<String, ZtError> {
         ));
     }
     let Some((_scheme, host)) = trimmed.split_once("://") else {
-        return Err(ZtError::Backend(format!("не удалось разобрать адрес «{trimmed}»")));
+        return Err(ZtError::Backend(format!(
+            "не удалось разобрать адрес «{trimmed}»"
+        )));
     };
     if host.is_empty() || host.starts_with('/') {
         return Err(ZtError::Backend(format!(

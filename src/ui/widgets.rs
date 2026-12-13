@@ -85,7 +85,8 @@ pub fn toggle_switch(ui: &mut Ui, on: bool) -> Response {
         let t = ui.ctx().animate_bool(response.id, on);
         let radius = rect.height() / 2.0;
         let track = mix(p.border, p.accent, t);
-        ui.painter().rect_filled(rect, Rounding::same(radius), track);
+        ui.painter()
+            .rect_filled(rect, Rounding::same(radius), track);
 
         let knob_radius = radius - 3.0;
         let left = rect.left() + radius;
@@ -104,7 +105,8 @@ pub fn toggle_switch(ui: &mut Ui, on: bool) -> Response {
 /// Логотип-квадрат с буквами ZT.
 pub fn brand_mark(ui: &mut Ui, p: &Palette) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(32.0, 32.0), Sense::hover());
-    ui.painter().rect_filled(rect, Rounding::same(9.0), p.accent);
+    ui.painter()
+        .rect_filled(rect, Rounding::same(9.0), p.accent);
     ui.painter().text(
         rect.center(),
         Align2::CENTER_CENTER,
@@ -196,7 +198,8 @@ pub fn time_ago(at: Option<Instant>) -> String {
 
 /// Горизонтальный ряд кнопок с выравниванием по правому краю.
 pub fn right_aligned<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
-    ui.with_layout(Layout::right_to_left(Align::Center), add).inner
+    ui.with_layout(Layout::right_to_left(Align::Center), add)
+        .inner
 }
 
 #[cfg(test)]

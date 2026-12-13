@@ -57,9 +57,18 @@ pub struct ConnectOptions {
 
 /// Активный бэкенд.
 pub enum Backend {
-    Api { client: ApiClient, info: BackendInfo },
-    Demo { mock: MockBackend, info: BackendInfo },
-    Unavailable { reason: String, info: BackendInfo },
+    Api {
+        client: ApiClient,
+        info: BackendInfo,
+    },
+    Demo {
+        mock: MockBackend,
+        info: BackendInfo,
+    },
+    Unavailable {
+        reason: String,
+        info: BackendInfo,
+    },
 }
 
 impl Backend {

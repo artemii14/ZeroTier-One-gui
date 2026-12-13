@@ -178,7 +178,11 @@ mod tests {
     #[test]
     fn code_fences_are_balanced() {
         for step in STEPS {
-            let fences = step.body.lines().filter(|line| line.trim() == "```").count();
+            let fences = step
+                .body
+                .lines()
+                .filter(|line| line.trim() == "```")
+                .count();
             assert_eq!(fences % 2, 0, "незакрытый блок кода в «{}»", step.title);
         }
     }

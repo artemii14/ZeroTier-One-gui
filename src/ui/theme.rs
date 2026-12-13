@@ -75,7 +75,9 @@ pub fn tint(color: Color32, alpha: f32) -> Color32 {
 pub fn mix(from: Color32, to: Color32, t: f32) -> Color32 {
     let t = t.clamp(0.0, 1.0);
     let blend = |a: u8, b: u8| -> u8 {
-        (a as f32 + (b as f32 - a as f32) * t).round().clamp(0.0, 255.0) as u8
+        (a as f32 + (b as f32 - a as f32) * t)
+            .round()
+            .clamp(0.0, 255.0) as u8
     };
     Color32::from_rgb(
         blend(from.r(), to.r()),
@@ -176,9 +178,10 @@ pub fn apply(ctx: &egui::Context, dark: bool) {
         TextStyle::Button,
         FontId::new(14.0, FontFamily::Proportional),
     );
-    style
-        .text_styles
-        .insert(TextStyle::Small, FontId::new(11.5, FontFamily::Proportional));
+    style.text_styles.insert(
+        TextStyle::Small,
+        FontId::new(11.5, FontFamily::Proportional),
+    );
 
     ctx.set_style(style);
 }

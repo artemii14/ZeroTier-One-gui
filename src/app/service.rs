@@ -147,64 +147,48 @@ async fn supervisor(
                         settings.demo_mode
                     );
                 }
-                Command::Join(raw) => {
-                    match normalize_network_id(&raw) {
-                        Ok(nwid) => {
-                            ensure_backend(
-                                &mut backend,
-                                &settings,
-                                &events,
-                                &wake,
-                                &mut published,
-                            )
+                Command::Join(raw) => match normalize_network_id(&raw) {
+                    Ok(nwid) => {
+                        ensure_backend(&mut backend, &settings, &events, &wake, &mut published)
                             .await;
-                            let result = call_join(&backend, &nwid).await;
-                            if let Err(err) = &result {
-                                log::warn!(target: "service", "join {nwid}: {err}");
-                            }
+                        let result = call_join(&backend, &nwid).await;
+                        if let Err(err) = &result {
+                            log::warn!(target: "service", "join {nwid}: {err}");
+                        }
+                        emit(&events, &wake, Event::Joined { nwid, result });
+                    }
+                    Err(message) => emit(
+                        &events,
+                        &wake,
+                        Event::Joined {
+                            nwid: raw,
+                            result: Err(ZtError::InvalidNetworkId(message)),
+                        },
+                    ),
+                },
+                Command::SetEnabled { nwid, enabled } => match normalize_network_id(&nwid) {
+                    Ok(nwid) => {
+                        ensure_backend(&mut backend, &settings, &events, &wake, &mut published)
+                            .await;
+                        let result = call_set_enabled(&backend, &nwid, enabled).await;
+                        if let Err(err) = &result {
+                            log::warn!(target: "service", "set {nwid}={enabled}: {err}");
+                        }
+                        if enabled {
                             emit(&events, &wake, Event::Joined { nwid, result });
+                        } else {
+                            emit(&events, &wake, Event::Left { nwid, result });
                         }
-                        Err(message) => emit(
-                            &events,
-                            &wake,
-                            Event::Joined {
-                                nwid: raw,
-                                result: Err(ZtError::InvalidNetworkId(message)),
-                            },
-                        ),
                     }
-                }
-                Command::SetEnabled { nwid, enabled } => {
-                    match normalize_network_id(&nwid) {
-                        Ok(nwid) => {
-                            ensure_backend(
-                                &mut backend,
-                                &settings,
-                                &events,
-                                &wake,
-                                &mut published,
-                            )
-                            .await;
-                            let result = call_set_enabled(&backend, &nwid, enabled).await;
-                            if let Err(err) = &result {
-                                log::warn!(target: "service", "set {nwid}={enabled}: {err}");
-                            }
-                            if enabled {
-                                emit(&events, &wake, Event::Joined { nwid, result });
-                            } else {
-                                emit(&events, &wake, Event::Left { nwid, result });
-                            }
-                        }
-                        Err(message) => emit(
-                            &events,
-                            &wake,
-                            Event::Left {
-                                nwid,
-                                result: Err(ZtError::InvalidNetworkId(message)),
-                            },
-                        ),
-                    }
-                }
+                    Err(message) => emit(
+                        &events,
+                        &wake,
+                        Event::Left {
+                            nwid,
+                            result: Err(ZtError::InvalidNetworkId(message)),
+                        },
+                    ),
+                },
             }
         }
 

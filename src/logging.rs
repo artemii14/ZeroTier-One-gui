@@ -69,7 +69,9 @@ impl LogBuffer {
 
     fn guard(&self) -> std::sync::MutexGuard<'_, VecDeque<Entry>> {
         // Отравленный мьютекс не должен ронять GUI — забираем данные как есть.
-        self.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn push(&self, entry: Entry) {
@@ -188,7 +190,10 @@ mod tests {
         assert_eq!(buffer.len(), CAPACITY);
         let snapshot = buffer.snapshot();
         assert_eq!(snapshot.len(), CAPACITY);
-        assert_eq!(snapshot.last().map(|e| e.message.as_str()), Some("строка 624"));
+        assert_eq!(
+            snapshot.last().map(|e| e.message.as_str()),
+            Some("строка 624")
+        );
     }
 
     #[test]

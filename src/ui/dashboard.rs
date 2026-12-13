@@ -112,21 +112,35 @@ fn details_lines(ui: &mut Ui, st: &AppState, p: &Palette) {
     if let Some(source) = &info.token_source {
         ui.horizontal(|ui| {
             ui.label(RichText::new("Токен:").size(12.0).color(p.muted));
-            ui.label(RichText::new(source.as_str()).monospace().size(12.0).color(p.text));
+            ui.label(
+                RichText::new(source.as_str())
+                    .monospace()
+                    .size(12.0)
+                    .color(p.text),
+            );
         });
     }
     if let Some(address) = st.status.data.as_ref().map(|status| status.address.clone()) {
         if !address.is_empty() {
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Node ID:").size(12.0).color(p.muted));
-                ui.label(RichText::new(address.as_str()).monospace().size(12.5).color(p.text));
+                ui.label(
+                    RichText::new(address.as_str())
+                        .monospace()
+                        .size(12.5)
+                        .color(p.text),
+                );
                 let _ = copy_button(ui, &address);
             });
         }
     }
     ui.horizontal(|ui| {
         ui.label(RichText::new("Обновлено:").size(12.0).color(p.muted));
-        ui.label(RichText::new(time_ago(st.last_cycle)).size(12.0).color(p.text));
+        ui.label(
+            RichText::new(time_ago(st.last_cycle))
+                .size(12.0)
+                .color(p.text),
+        );
         if st.networks.loading {
             ui.spinner();
         }
@@ -149,9 +163,11 @@ fn join_card(ui: &mut Ui, st: &mut AppState, p: &Palette) {
                 );
             });
             right_aligned(ui, |ui| {
-                if ui.link(RichText::new("ZeroTier Central").size(12.0)).clicked() {
-                    ui.ctx()
-                        .open_url(egui::OpenUrl::new_tab(CENTRAL_URL));
+                if ui
+                    .link(RichText::new("ZeroTier Central").size(12.0))
+                    .clicked()
+                {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(CENTRAL_URL));
                 }
             });
         });
@@ -279,12 +295,7 @@ fn networks_section(ui: &mut Ui, st: &mut AppState, p: &Palette) {
     }
 }
 
-fn network_card(
-    ui: &mut Ui,
-    p: &Palette,
-    network: &Network,
-    pending: bool,
-) -> CardActions {
+fn network_card(ui: &mut Ui, p: &Palette, network: &Network, pending: bool) -> CardActions {
     let status = network.status_kind();
     let accent = status_color(status, p);
     let mut actions = CardActions::default();
@@ -358,7 +369,10 @@ fn network_card(
                      включите Auth. Без этого IP-адрес не выдаётся.",
                 );
                 ui.horizontal(|ui| {
-                    if ui.link(RichText::new("Открыть Central").size(12.0)).clicked() {
+                    if ui
+                        .link(RichText::new("Открыть Central").size(12.0))
+                        .clicked()
+                    {
                         ui.ctx().open_url(egui::OpenUrl::new_tab(CENTRAL_URL));
                     }
                     if ui.small_button("Инструкция").clicked() {

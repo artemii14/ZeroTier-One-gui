@@ -509,11 +509,11 @@ impl AppState {
     pub fn diagnostics(&self) -> String {
         let mut out = String::new();
         out.push_str("ZeroTier GUI — диагностика\n");
+        out.push_str(&format!("Версия клиента: {}\n", env!("CARGO_PKG_VERSION")));
         out.push_str(&format!(
-            "Версия клиента: {}\n",
-            env!("CARGO_PKG_VERSION")
+            "Платформа: {}\n",
+            crate::platform::platform_name()
         ));
-        out.push_str(&format!("Платформа: {}\n", crate::platform::platform_name()));
         out.push_str(&format!("Адрес API: {}\n", self.settings.base_url));
         out.push_str(&format!(
             "Токен введён вручную: {}\n",
@@ -658,7 +658,10 @@ mod tests {
         st.draft.base_url = "127.0.0.1:9993".to_owned();
         st.apply_draft();
         assert_eq!(st.settings.base_url, DEFAULT_BASE_URL);
-        assert!(matches!(st.toast.as_ref().map(|t| t.tone), Some(Tone::Error)));
+        assert!(matches!(
+            st.toast.as_ref().map(|t| t.tone),
+            Some(Tone::Error)
+        ));
 
         st.draft.base_url = "http://127.0.0.1:9993/".to_owned();
         st.apply_draft();

@@ -133,12 +133,7 @@ fn inline(ui: &mut Ui, text: &str) {
                 ui.label(RichText::new(chunk).size(14.0).strong().color(p.text));
             }
             Segment::Code(chunk) => {
-                ui.label(
-                    RichText::new(chunk)
-                        .monospace()
-                        .size(13.0)
-                        .color(p.accent),
-                );
+                ui.label(RichText::new(chunk).monospace().size(13.0).color(p.accent));
             }
             Segment::Link(label, url) => {
                 ui.hyperlink_to(RichText::new(label).size(14.0).color(p.accent), url);
