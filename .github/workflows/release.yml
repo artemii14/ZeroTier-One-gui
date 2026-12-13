@@ -1,0 +1,198 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: never
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    name: Linux x86_64
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Системные зависимости egui/winit
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-dev libwayland-dev libgl1-mesa-dev \
+            libx11-dev libxcursor-dev libxrandr-dev libxi-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: cargo build --release
+        run: |
+          set -o pipefail
+          cargo build --release 2>&1 | tee build.log
+
+      - name: Упаковать
+        run: |
+          mkdir -p dist
+          tar -czf dist/zerotier-gui-linux-x86_64.tar.gz -C target/release zerotier-gui
+          cp build.log dist/linux-build.log
+          ls -lh dist
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux
+          path: dist/*
+          if-no-files-found: warn
+
+  windows:
+    name: Windows x86_64
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: cargo build --release
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo build --release 2>&1 | tee build-win.log
+
+      - name: Упаковать
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp target/release/zerotier-gui.exe dist/zerotier-gui-windows-x86_64.exe
+          cp build-win.log dist/windows-build.log
+          ls -lh dist
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows
+          path: dist/*
+          if-no-files-found: warn
+
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: NDK и Android-таргеты Rust
+        run: |
+          set -euo pipefail
+          NDK_DIR="$(ls -d "${ANDROID_HOME}"/ndk/* 2>/dev/null | sort -V | tail -1 || true)"
+          if [ -z "${NDK_DIR:-}" ]; then
+            echo "NDK не найден в образе, ставлю через sdkmanager"
+            yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" >/dev/null || true
+            NDK_DIR="${ANDROID_HOME}/ndk/27.0.12077973"
+          fi
+          echo "ANDROID_NDK_HOME=${NDK_DIR}" >> "$GITHUB_ENV"
+          echo "NDK: ${NDK_DIR}"
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+
+      - name: Установить cargo-apk
+        run: cargo install cargo-apk --locked
+
+      - name: cargo apk build --release
+        run: |
+          set -o pipefail
+          cargo apk build --release 2>&1 | tee build-android.log
+
+      - name: Упаковать APK
+        if: always()
+        run: |
+          mkdir -p dist
+          find target/release/apk -name "*.apk" -exec cp {} dist/ \; 2>/dev/null || true
+          cp build-android.log dist/android-build.log 2>/dev/null || true
+          ls -lh dist || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android
+          path: dist/*
+          if-no-files-found: warn
+
+  publish:
+    name: Публикация релиза
+    needs: [linux, windows, android]
+    if: always() && startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Собрать заметки к релизу
+        env:
+          LINUX: ${{ needs.linux.result }}
+          WINDOWS: ${{ needs.windows.result }}
+          ANDROID: ${{ needs.android.result }}
+        run: |
+          {
+            echo "Готовые сборки клиента ZeroTier GUI."
+            echo
+            echo "| Сборка | Статус | Файл |"
+            echo "|---|---|---|"
+            echo "| Linux x86_64 | ${LINUX} | \`zerotier-gui-linux-x86_64.tar.gz\` |"
+            echo "| Windows x86_64 | ${WINDOWS} | \`zerotier-gui-windows-x86_64.exe\` |"
+            echo "| Android APK | ${ANDROID} | \`*.apk\` |"
+            echo
+            echo "## Как запустить"
+            echo
+            echo "**Linux:**"
+            echo '```bash'
+            echo "tar -xzf zerotier-gui-linux-x86_64.tar.gz && ./zerotier-gui"
+            echo '```'
+            echo
+            echo "**Windows:** запустить \`zerotier-gui-windows-x86_64.exe\`"
+            echo "(SmartScreen: «Подробнее» → «Выполнить в любом случае»)."
+            echo
+            echo "**Android:** \`adb install -r zerotier-gui.apk\`; на компьютере \`adb reverse tcp:9993 tcp:9993\`,"
+            echo "затем вставить токен в «Настройки → Токен»."
+            echo
+            echo "Приложение работает с локальным API ZeroTier One (\`http://127.0.0.1:9993\`)."
+            echo "Если демона нет — включите демо-режим на главном экране."
+            echo
+            echo "Исходники и инструкции — в README репозитория. Собрано из коммита \`${GITHUB_SHA}\`."
+            for pair in "linux linux-build.log" "windows windows-build.log" "android android-build.log"; do
+              set -- $pair
+              if [ -s "dist/$2" ]; then
+                echo
+                echo "<details><summary>Лог сборки: $1</summary>"
+                echo
+                echo '```'
+                tail -n 25 "dist/$2"
+                echo '```'
+                echo "</details>"
+              fi
+            done
+          } > notes.md
+          head -c 2000 dist/android-build.log 2>/dev/null > /tmp/android-head.txt || true
+          cat notes.md
+
+      - name: Создать релиз и приложить файлы
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          gh release view "$TAG" >/dev/null 2>&1 || \
+            gh release create "$TAG" --title "ZeroTier GUI $TAG" --notes-file notes.md
+          FILES=()
+          for f in dist/zerotier-gui-linux-x86_64.tar.gz dist/zerotier-gui-windows-x86_64.exe dist/*.apk; do
+            [ -f "$f" ] && FILES+=("$f")
+          done
+          if [ ${#FILES[@]} -gt 0 ]; then
+            gh release upload "$TAG" "${FILES[@]}" --clobber
+          fi
+          gh release view "$TAG" --json assets --jq '.assets[].name'

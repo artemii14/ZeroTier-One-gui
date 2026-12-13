@@ -72,6 +72,13 @@ jobs:
           set -o pipefail
           cargo build --release --message-format short 2>&1 | tee build.log
 
+      - uses: actions/upload-artifact@v4
+        if: steps.build.outcome == 'success'
+        with:
+          name: zerotier-gui-linux
+          path: target/release/zerotier-gui
+          if-no-files-found: warn
+
       - name: Опубликовать вывод в PR
         if: always() && github.event_name == 'pull_request'
         env:
@@ -141,6 +148,13 @@ jobs:
         run: |
           set -o pipefail
           cargo build --release --message-format short 2>&1 | tee build-win.log
+
+      - uses: actions/upload-artifact@v4
+        if: steps.build.outcome == 'success'
+        with:
+          name: zerotier-gui-windows
+          path: target/release/zerotier-gui.exe
+          if-no-files-found: warn
 
       - name: Опубликовать вывод в PR
         if: always() && github.event_name == 'pull_request'
