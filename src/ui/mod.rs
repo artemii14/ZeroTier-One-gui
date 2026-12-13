@@ -290,7 +290,7 @@ impl ZeroTierApp {
             .show(ctx, |ui| {
                 egui::Frame::none()
                     .fill(p.card)
-                    .stroke(egui::Stroke::new(1.0, color))
+                    .stroke(egui::Stroke::new(1.0_f32, color))
                     .rounding(egui::Rounding::same(10.0))
                     .inner_margin(egui::Margin::symmetric(14.0, 10.0))
                     .shadow(egui::epaint::Shadow {

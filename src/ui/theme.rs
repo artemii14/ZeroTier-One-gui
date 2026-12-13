@@ -101,40 +101,40 @@ pub fn apply(ctx: &egui::Context, dark: bool) {
     visuals.override_text_color = Some(p.text);
     visuals.hyperlink_color = p.accent;
     visuals.selection.bg_fill = tint(p.accent, 0.30);
-    visuals.selection.stroke = Stroke::new(1.0, p.accent);
+    visuals.selection.stroke = Stroke::new(1.0_f32, p.accent);
 
     visuals.widgets.noninteractive.bg_fill = p.panel;
     visuals.widgets.noninteractive.weak_bg_fill = p.panel;
-    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, p.border);
-    visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, p.text);
+    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, p.border);
+    visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, p.text);
     visuals.widgets.noninteractive.rounding = Rounding::same(8.0);
 
     visuals.widgets.inactive.bg_fill = p.input;
     visuals.widgets.inactive.weak_bg_fill = p.card;
-    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, p.border);
-    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, p.text);
+    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, p.border);
+    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, p.text);
     visuals.widgets.inactive.rounding = Rounding::same(8.0);
 
     visuals.widgets.hovered.bg_fill = p.card_hover;
     visuals.widgets.hovered.weak_bg_fill = p.card_hover;
-    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, p.accent);
-    visuals.widgets.hovered.fg_stroke = Stroke::new(1.0, p.text);
+    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, p.accent);
+    visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, p.text);
     visuals.widgets.hovered.rounding = Rounding::same(8.0);
 
     visuals.widgets.active.bg_fill = p.accent_soft;
     visuals.widgets.active.weak_bg_fill = p.accent_soft;
-    visuals.widgets.active.bg_stroke = Stroke::new(1.0, p.accent);
-    visuals.widgets.active.fg_stroke = Stroke::new(1.0, p.text);
+    visuals.widgets.active.bg_stroke = Stroke::new(1.0_f32, p.accent);
+    visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, p.text);
     visuals.widgets.active.rounding = Rounding::same(8.0);
 
     visuals.widgets.open.bg_fill = p.card_hover;
     visuals.widgets.open.weak_bg_fill = p.card_hover;
-    visuals.widgets.open.bg_stroke = Stroke::new(1.0, p.accent);
-    visuals.widgets.open.fg_stroke = Stroke::new(1.0, p.text);
+    visuals.widgets.open.bg_stroke = Stroke::new(1.0_f32, p.accent);
+    visuals.widgets.open.fg_stroke = Stroke::new(1.0_f32, p.text);
     visuals.widgets.open.rounding = Rounding::same(8.0);
 
     visuals.window_rounding = Rounding::same(14.0);
-    visuals.window_stroke = Stroke::new(1.0, p.border);
+    visuals.window_stroke = Stroke::new(1.0_f32, p.border);
     visuals.menu_rounding = Rounding::same(10.0);
     visuals.window_shadow = egui::epaint::Shadow {
         offset: egui::vec2(0.0, 10.0),

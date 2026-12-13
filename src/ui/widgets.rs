@@ -19,7 +19,7 @@ pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
 pub fn card_with<R>(ui: &mut Ui, p: &Palette, add: impl FnOnce(&mut Ui) -> R) -> R {
     egui::Frame::none()
         .fill(p.card)
-        .stroke(Stroke::new(1.0, p.border))
+        .stroke(Stroke::new(1.0_f32, p.border))
         .rounding(Rounding::same(14.0))
         .inner_margin(Margin::same(16.0))
         .show(ui, add)
@@ -31,7 +31,7 @@ pub fn status_pill(ui: &mut Ui, text: impl Into<String>, color: Color32) {
     let text = text.into();
     egui::Frame::none()
         .fill(tint(color, 0.16))
-        .stroke(Stroke::new(1.0, tint(color, 0.35)))
+        .stroke(Stroke::new(1.0_f32, tint(color, 0.35)))
         .rounding(Rounding::same(999.0))
         .inner_margin(Margin::symmetric(10.0, 3.0))
         .show(ui, |ui| {
@@ -47,7 +47,7 @@ pub fn status_pill(ui: &mut Ui, text: impl Into<String>, color: Color32) {
 /// Маленький «бейдж» в рамке (PUBLIC / PRIVATE и т.п.).
 pub fn badge(ui: &mut Ui, text: impl Into<String>, color: Color32) {
     egui::Frame::none()
-        .stroke(Stroke::new(1.0, tint(color, 0.45)))
+        .stroke(Stroke::new(1.0_f32, tint(color, 0.45)))
         .rounding(Rounding::same(6.0))
         .inner_margin(Margin::symmetric(7.0, 2.0))
         .show(ui, |ui| {
@@ -60,7 +60,7 @@ pub fn chip(ui: &mut Ui, text: &str) {
     let p = palette(ui.visuals().dark_mode);
     egui::Frame::none()
         .fill(p.input)
-        .stroke(Stroke::new(1.0, p.border))
+        .stroke(Stroke::new(1.0_f32, p.border))
         .rounding(Rounding::same(6.0))
         .inner_margin(Margin::symmetric(8.0, 2.0))
         .show(ui, |ui| {
@@ -146,7 +146,7 @@ pub fn notice(ui: &mut Ui, color: Color32, title: &str, body: &str) {
     let p = palette(ui.visuals().dark_mode);
     egui::Frame::none()
         .fill(tint(color, 0.10))
-        .stroke(Stroke::new(1.0, tint(color, 0.35)))
+        .stroke(Stroke::new(1.0_f32, tint(color, 0.35)))
         .rounding(Rounding::same(10.0))
         .inner_margin(Margin::same(12.0))
         .show(ui, |ui| {

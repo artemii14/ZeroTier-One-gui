@@ -98,7 +98,7 @@ fn render_code(ui: &mut Ui, lines: &[String]) {
 
     egui::Frame::none()
         .fill(p.input)
-        .stroke(Stroke::new(1.0, p.border))
+        .stroke(Stroke::new(1.0_f32, p.border))
         .rounding(Rounding::same(8.0))
         .inner_margin(Margin::same(10.0))
         .show(ui, |ui| {

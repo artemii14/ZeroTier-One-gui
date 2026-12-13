@@ -115,7 +115,7 @@ fn step_card(
 
     egui::Frame::none()
         .fill(p.card)
-        .stroke(Stroke::new(1.0, border))
+        .stroke(Stroke::new(1.0_f32, border))
         .rounding(Rounding::same(14.0))
         .inner_margin(Margin::same(16.0))
         .show(ui, |ui| {
@@ -148,11 +148,11 @@ fn step_badge(ui: &mut Ui, number: usize, done: bool, p: &Palette) {
     ui.painter()
         .circle_filled(center, 13.0, tint(color, 0.18));
     ui.painter()
-        .circle_stroke(center, 13.0, Stroke::new(1.0, tint(color, 0.6)));
+        .circle_stroke(center, 13.0, Stroke::new(1.0_f32, tint(color, 0.6)));
 
     if done {
         // Галочка нарисована вручную: не зависит от наличия символа в шрифте.
-        let stroke = Stroke::new(2.0, color);
+        let stroke = Stroke::new(2.0_f32, color);
         ui.painter().line_segment(
             [
                 egui::pos2(center.x - 5.0, center.y),

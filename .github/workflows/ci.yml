@@ -37,7 +37,7 @@ jobs:
       - name: cargo check
         id: check
         continue-on-error: true
-        run: cargo check --all-targets 2>&1 | tee check.log
+        run: cargo check --all-targets --message-format short 2>&1 | tee check.log
 
       - name: rustfmt
         id: fmt
@@ -46,20 +46,21 @@ jobs:
 
       - name: clippy
         id: clippy
+        if: steps.check.outcome == 'success'
         continue-on-error: true
-        run: cargo clippy --all-targets 2>&1 | tee clippy.log
+        run: cargo clippy --all-targets --message-format short 2>&1 | tee clippy.log
 
       - name: tests
         id: tests
         if: steps.check.outcome == 'success'
         continue-on-error: true
-        run: cargo test --all-targets 2>&1 | tee test.log
+        run: cargo test --all-targets --message-format short 2>&1 | tee test.log
 
       - name: release build
         id: build
         if: steps.check.outcome == 'success'
         continue-on-error: true
-        run: cargo build --release 2>&1 | tee build.log
+        run: cargo build --release --message-format short 2>&1 | tee build.log
 
       - name: Опубликовать вывод в PR
         if: always() && github.event_name == 'pull_request'
@@ -73,29 +74,36 @@ jobs:
           BUILD: ${{ steps.build.outcome }}
         run: |
           {
-            echo "### CI: Linux — check=${CHECK} fmt=${FMT} clippy=${CLIPPY} tests=${TESTS} build=${BUILD}"
+            echo "### Linux: check=${CHECK} fmt=${FMT} clippy=${CLIPPY} tests=${TESTS} build=${BUILD}"
             echo
-            for f in check fmt clippy test build; do
+            echo "#### Ошибки и предупреждения"
+            echo '```'
+            grep -hE "^(error|warning)" check.log clippy.log test.log build.log 2>/dev/null | head -n 120 || true
+            echo '```'
+            for f in check clippy test build; do
               if [ -s "$f.log" ]; then
-                echo "<details><summary>$f.log (последние 200 строк)</summary>"
+                echo "<details><summary>$f.log — начало</summary>"
                 echo
                 echo '```'
-                tail -n 200 "$f.log"
+                head -n 60 "$f.log"
                 echo '```'
+                echo "</details>"
+                echo "<details><summary>$f.log — конец</summary>"
                 echo
+                echo '```'
+                tail -n 80 "$f.log"
+                echo '```'
                 echo "</details>"
               fi
             done
           } > report.md
-          wc -c report.md
-          # Тело комментария ограничено 65536 символов — обрезаем с конца.
           head -c 60000 report.md > report-trunc.md
           gh pr comment "$PR" --body-file report-trunc.md || true
 
       - name: Упасть, если не собралось
         if: steps.check.outcome != 'success' || steps.tests.outcome == 'failure' || steps.build.outcome == 'failure'
         run: |
-          echo "сборка/тесты не прошли" >&2
+          echo "check/tests/build не прошли" >&2
           exit 1
 
   windows:
@@ -112,7 +120,7 @@ jobs:
         id: build
         continue-on-error: true
         shell: bash
-        run: cargo build --release 2>&1 | tee build-win.log
+        run: cargo build --release --message-format short 2>&1 | tee build-win.log
 
       - name: Опубликовать вывод в PR
         if: always() && github.event_name == 'pull_request'
@@ -123,12 +131,25 @@ jobs:
           BUILD: ${{ steps.build.outcome }}
         run: |
           {
-            echo "### CI: Windows — build=${BUILD}"
+            echo "### Windows: build=${BUILD}"
             echo
+            echo "#### Ошибки и предупреждения"
+            echo '```'
+            grep -hE "^(error|warning)" build-win.log 2>/dev/null | head -n 120 || true
+            echo '```'
             if [ -s build-win.log ]; then
+              echo "<details><summary>build-win.log — начало</summary>"
+              echo
               echo '```'
-              tail -n 200 build-win.log
+              head -n 60 build-win.log
               echo '```'
+              echo "</details>"
+              echo "<details><summary>build-win.log — конец</summary>"
+              echo
+              echo '```'
+              tail -n 120 build-win.log
+              echo '```'
+              echo "</details>"
             fi
           } > report-win.md
           head -c 60000 report-win.md > report-win-trunc.md
