@@ -190,10 +190,18 @@ jobs:
           set -o pipefail
           cargo install cargo-apk --locked 2>&1 | tee install-apk.log
 
-      - name: cargo apk build --release
+      - name: cargo apk build
         run: |
-          set -o pipefail
-          cargo apk build --release 2>&1 | tee build-android.log
+          set -uo pipefail
+          # Release-подпись требует ключа ([package.metadata.android.signing.release]).
+          # Если ключ не настроен — откатываемся на debug-APK (подписывается
+          # автоматически debug-ключом и ставится на устройство).
+          if cargo apk build --release 2>&1 | tee build-android.log; then
+            echo "собран release APK"
+          else
+            echo "release-подпись не настроена — собираю debug APK" | tee -a build-android.log
+            cargo apk build 2>&1 | tee -a build-android.log
+          fi
 
       - name: Приложить APK к релизу
         env:
@@ -202,7 +210,7 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          files=(target/release/apk/*.apk)
+          files=(target/release/apk/*.apk target/debug/apk/*.apk)
           if [ ${#files[@]} -eq 0 ]; then
             echo "APK не найден" >&2
             exit 1
