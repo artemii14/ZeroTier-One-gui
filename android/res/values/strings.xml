@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Ресурсы для cargo-apk. Каталог подключается через
+  [package.metadata.android] resources = "android/res".
+-->
+<resources>
+    <string name="app_name">ZeroTier</string>
+</resources>

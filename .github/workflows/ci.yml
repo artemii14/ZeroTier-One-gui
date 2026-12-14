@@ -1,0 +1,230 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: never
+  RUST_BACKTRACE: 1
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  linux:
+    name: Linux (build + tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Системные зависимости egui/winit
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-dev libwayland-dev libgl1-mesa-dev \
+            libx11-dev libxcursor-dev libxrandr-dev libxi-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: cargo check
+        id: check
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cargo check --all-targets --message-format short 2>&1 | tee check.log
+
+      - name: rustfmt
+        id: fmt
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cargo fmt --all -- --check 2>&1 | tee fmt.log
+
+      - name: clippy
+        id: clippy
+        if: steps.check.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cargo clippy --all-targets --message-format short 2>&1 | tee clippy.log
+
+      - name: tests
+        id: tests
+        if: steps.check.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cargo test --all-targets --message-format short 2>&1 | tee test.log
+
+      - name: release build
+        id: build
+        if: steps.check.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cargo build --release --message-format short 2>&1 | tee build.log
+
+      - uses: actions/upload-artifact@v4
+        if: steps.build.outcome == 'success'
+        # Хранилище артефактов у аккаунта ограничено — не валим из-за этого CI.
+        continue-on-error: true
+        with:
+          name: zerotier-gui-linux
+          path: target/release/zerotier-gui
+          if-no-files-found: warn
+
+      - name: Опубликовать вывод в PR
+        if: always() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          CHECK: ${{ steps.check.outcome }}
+          FMT: ${{ steps.fmt.outcome }}
+          CLIPPY: ${{ steps.clippy.outcome }}
+          TESTS: ${{ steps.tests.outcome }}
+          BUILD: ${{ steps.build.outcome }}
+        run: |
+          {
+            echo "### Linux: check=${CHECK} fmt=${FMT} clippy=${CLIPPY} tests=${TESTS} build=${BUILD}"
+            echo
+            echo "#### Итоги"
+            echo '```'
+            rustc --version
+            grep -h "^test result" test.log 2>/dev/null || true
+            if [ -f target/release/zerotier-gui ]; then
+              ls -lh target/release/zerotier-gui | awk '{print "бинарник: " $5}'
+            fi
+            echo '```'
+            echo "#### Ошибки и предупреждения"
+            echo '```'
+            grep -hE "^(error|warning)" check.log clippy.log test.log build.log 2>/dev/null | head -n 120 || true
+            echo '```'
+            for f in check clippy test build; do
+              if [ -s "$f.log" ]; then
+                echo "<details><summary>$f.log — начало</summary>"
+                echo
+                echo '```'
+                head -n 60 "$f.log"
+                echo '```'
+                echo "</details>"
+                echo "<details><summary>$f.log — конец</summary>"
+                echo
+                echo '```'
+                tail -n 80 "$f.log"
+                echo '```'
+                echo "</details>"
+              fi
+            done
+          } > report.md
+          head -c 60000 report.md > report-trunc.md
+          gh pr comment "$PR" --body-file report-trunc.md || true
+
+      - name: Упасть, если не собралось
+        if: steps.check.outcome != 'success' || steps.tests.outcome == 'failure' || steps.build.outcome == 'failure'
+        run: |
+          echo "check/tests/build не прошли" >&2
+          exit 1
+
+  windows:
+    name: Windows (build)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: build
+        id: build
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo build --release --message-format short 2>&1 | tee build-win.log
+
+      - uses: actions/upload-artifact@v4
+        if: steps.build.outcome == 'success'
+        continue-on-error: true
+        with:
+          name: zerotier-gui-windows
+          path: target/release/zerotier-gui.exe
+          if-no-files-found: warn
+
+      - name: Опубликовать вывод в PR
+        if: always() && github.event_name == 'pull_request'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          BUILD: ${{ steps.build.outcome }}
+        run: |
+          {
+            echo "### Windows: build=${BUILD}"
+            echo
+            echo "#### Ошибки и предупреждения"
+            echo '```'
+            grep -hE "^(error|warning)" build-win.log 2>/dev/null | head -n 120 || true
+            echo '```'
+            if [ -s build-win.log ]; then
+              echo "<details><summary>build-win.log — начало</summary>"
+              echo
+              echo '```'
+              head -n 60 build-win.log
+              echo '```'
+              echo "</details>"
+              echo "<details><summary>build-win.log — конец</summary>"
+              echo
+              echo '```'
+              tail -n 120 build-win.log
+              echo '```'
+              echo "</details>"
+            fi
+          } > report-win.md
+          head -c 60000 report-win.md > report-win-trunc.md
+          gh pr comment "$PR" --body-file report-win-trunc.md || true
+
+      - name: Упасть, если не собралось
+        if: steps.build.outcome != 'success'
+        run: exit 1
+
+  format:
+    name: Автоформатирование (rustfmt)
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref != 'main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: cargo fmt --all
+        continue-on-error: true
+        run: cargo fmt --all
+
+      - name: Закоммитить результат форматирования
+        run: |
+          if git diff --quiet; then
+            echo "форматирование не требуется"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -am "style: cargo fmt"
+          git push origin HEAD:${{ github.event.pull_request.head.ref }}

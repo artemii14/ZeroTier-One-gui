@@ -1,0 +1,121 @@
+name: AUR
+
+# Проверка и публикация пакетов Arch Linux (AUR):
+#   packaging/aur/zerotier-gui       — сборка из исходников;
+#   packaging/aur/zerotier-gui-bin   — готовый бинарник из GitHub Releases.
+#
+# Оба пакета зависят от `zerotier-one` (он есть в официальном [extra]),
+# поэтому pacman/yay ставят демон ZeroTier автоматически вместе с GUI.
+#
+# Публикация выполняется на пуш в packaging/** (или вручную) и только если
+# задан секрет AUR_SSH_PRIVATE_KEY — приватный ключ, добавленный в профиль AUR.
+
+on:
+  push:
+    paths:
+      - "packaging/**"
+      - "scripts/aur-check.sh"
+      - "scripts/aur-push.sh"
+      - ".github/workflows/aur.yml"
+  pull_request:
+    paths:
+      - "packaging/**"
+      - "scripts/aur-*.sh"
+      - ".github/workflows/aur.yml"
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: never
+  GH_REPO: ${{ github.repository }}
+  DIAG_PR: "1"
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  arch:
+    name: makepkg в Arch Linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Контрольная сумма ассета zerotier-gui-bin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          version="$(sed -n 's/^pkgver=//p' packaging/aur/zerotier-gui-bin/PKGBUILD)"
+          want="$(sed -n "s/^sha256sums=('\\([^']*\\)'.*/\\1/p" packaging/aur/zerotier-gui-bin/PKGBUILD)"
+
+          mkdir -p assets
+          if ! gh release download "v$version" -p 'zerotier-gui-linux-x86_64.tar.gz' -D assets --clobber; then
+            echo "::warning::не удалось скачать ассет релиза v$version"
+            exit 0
+          fi
+          sum="$(sha256sum assets/zerotier-gui-linux-x86_64.tar.gz | cut -d' ' -f1)"
+
+          echo "sha256 ассета: $sum"
+          echo "в PKGBUILD:   $want"
+          if [ "$want" = "$sum" ]; then
+            echo "контрольная сумма совпадает"
+            exit 0
+          fi
+
+          {
+            echo "### AUR: контрольная сумма zerotier-gui-bin"
+            echo
+            echo "| где | sha256 |"
+            echo "|---|---|"
+            echo "| PKGBUILD | $want |"
+            echo "| ассет релиза | $sum |"
+          } > diag.md
+          gh pr comment "$DIAG_PR" --body-file diag.md || true
+
+          # SKIP — заглушка до первой публикации, иначе это настоящая ошибка.
+          [ "$want" = "SKIP" ] || exit 1
+
+      - name: makepkg -s (сборка пакета и проверка зависимостей)
+        run: |
+          set -o pipefail
+          docker run --rm -v "$PWD:/src:ro" archlinux:latest \
+            bash /src/scripts/aur-check.sh 2>&1 | tee aur-check.log
+
+      - name: Диагностика при падении
+        if: failure()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "### AUR: проверка пакетов упала"
+            echo
+            echo "<details><summary>aur-check.log (хвост)</summary>"
+            echo
+            echo '```'
+            tail -n 120 aur-check.log 2>/dev/null || echo "лога нет"
+            echo '```'
+            echo "</details>"
+          } > diag.md
+          gh pr comment "$DIAG_PR" --body-file diag.md
+
+  publish:
+    name: Публикация в AUR
+    needs: arch
+    # Любой пуш в packaging/** или ручной запуск; PR ничего не публикует.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ключ не задан
+        if: env.AUR_SSH_PRIVATE_KEY == ''
+        run: |
+          echo "::warning::Секрет AUR_SSH_PRIVATE_KEY не задан — публикация в AUR пропущена."
+          echo "Добавьте приватный ключ AUR в Settings → Secrets and variables → Actions."
+
+      - name: git push в aur.archlinux.org
+        if: env.AUR_SSH_PRIVATE_KEY != ''
+        run: bash scripts/aur-push.sh

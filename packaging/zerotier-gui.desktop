@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=ZeroTier GUI
+Comment=Управление сетями ZeroTier One
+Comment[en]=Manage ZeroTier One networks
+Exec=zerotier-gui
+Icon=network-vpn
+Terminal=false
+Categories=Network;RemoteAccess;Monitor;
+Keywords=zerotier;vpn;network;sdwan;
+StartupNotify=true

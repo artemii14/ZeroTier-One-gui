@@ -1,0 +1,272 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: never
+  # GitHub CLI должен знать репозиторий даже без checkout (например, в job «prepare»).
+  GH_REPO: ${{ github.repository }}
+  # Номер PR, в который пишется диагностика при падении (лог-файлы Actions API
+  # недоступны из некоторых окружений, поэтому хвост лога уходит в PR).
+  DIAG_PR: "1"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  prepare:
+    name: Создать релиз
+    runs-on: ubuntu-latest
+    steps:
+      - name: Создать релиз, если его ещё нет
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -uo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "релиз $TAG уже существует"
+            exit 0
+          fi
+          cat > notes.md <<'EOF'
+          Готовые сборки клиента **ZeroTier GUI**.
+
+          Ассеты появляются по мере завершения джоб: Linux (tar.gz), Windows (.exe), Android (.apk).
+
+          ### Как запустить
+
+          **Linux**
+          ```bash
+          tar -xzf zerotier-gui-linux-x86_64.tar.gz && ./zerotier-gui
+          ```
+
+          **Windows** — запустить `zerotier-gui-windows-x86_64.exe`
+          (SmartScreen: «Подробнее» → «Выполнить в любом случае»).
+
+          **Android** — `adb install -r zerotier-gui-android.apk` (APK подписан debug-ключом,
+          разрешите установку из неизвестного источника), затем на компьютере
+          `adb reverse tcp:9993 tcp:9993` и вставить токен в «Настройки → Токен».
+
+          ### Что нужно знать
+
+          * клиент работает с локальным API ZeroTier One (`http://127.0.0.1:9993`);
+          * если демона нет — включите **демо-режим** на главном экране, интерфейс
+            останется полностью работоспособным;
+          * токен нигде не сохраняется на диск;
+          * исходники, архитектура и инструкции по сборке — в README репозитория.
+          EOF
+          if ! gh release create "$TAG" --title "ZeroTier GUI $TAG" --notes-file notes.md 2>err.txt; then
+            echo "не удалось создать релиз:" >&2
+            cat err.txt >&2
+            {
+              echo "### Release: не удалось создать релиз \`$TAG\`"
+              echo '```'
+              cat err.txt
+              echo '```'
+            } > diag.md
+            gh pr comment "$DIAG_PR" --body-file diag.md || true
+            exit 1
+          fi
+          gh release view "$TAG" --json url --jq .url
+
+  linux:
+    name: Linux x86_64
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Системные зависимости egui/winit
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-dev libwayland-dev libgl1-mesa-dev \
+            libx11-dev libxcursor-dev libxrandr-dev libxi-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: cargo build --release
+        run: |
+          set -o pipefail
+          cargo build --release 2>&1 | tee build.log
+
+      - name: Приложить к релизу
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p dist
+          tar -czf dist/zerotier-gui-linux-x86_64.tar.gz -C target/release zerotier-gui
+          ls -lh dist
+          gh release upload "$TAG" dist/zerotier-gui-linux-x86_64.tar.gz --clobber
+
+      - name: Диагностика при падении
+        if: failure()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "### Release / Linux: сборка упала"
+            echo '```'
+            tail -n 60 build.log 2>/dev/null || echo "лога нет"
+            echo '```'
+          } > diag.md
+          gh pr comment "$DIAG_PR" --body-file diag.md
+
+  windows:
+    name: Windows x86_64
+    needs: prepare
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: cargo build --release
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo build --release 2>&1 | tee build-win.log
+
+      - name: Приложить к релизу
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p dist
+          cp target/release/zerotier-gui.exe dist/zerotier-gui-windows-x86_64.exe
+          ls -lh dist
+          gh release upload "$TAG" dist/zerotier-gui-windows-x86_64.exe --clobber
+
+      - name: Диагностика при падении
+        if: failure()
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "### Release / Windows: сборка упала"
+            echo '```'
+            tail -n 60 build-win.log 2>/dev/null || echo "лога нет"
+            echo '```'
+          } > diag.md
+          gh pr comment "$DIAG_PR" --body-file diag.md
+
+  android:
+    name: Android APK
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Android SDK (platform 33, build-tools), NDK и Rust-таргеты
+        run: |
+          set -euo pipefail
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          # cargo-apk требует установленную платформу (android-33) и build-tools с aapt2.
+          yes | "$SDKMANAGER" "platforms;android-33" "build-tools;33.0.2" >/dev/null 2>&1 || \
+            "$SDKMANAGER" "platforms;android-33" "build-tools;33.0.2"
+          NDK_DIR="$(ls -d "${ANDROID_HOME}"/ndk/* 2>/dev/null | sort -V | tail -1 || true)"
+          if [ -z "${NDK_DIR:-}" ]; then
+            yes | "$SDKMANAGER" "ndk;27.0.12077973" >/dev/null 2>&1 || true
+            NDK_DIR="${ANDROID_HOME}/ndk/27.0.12077973"
+          fi
+          echo "ANDROID_NDK_HOME=${NDK_DIR}" >> "$GITHUB_ENV"
+          echo "NDK: ${NDK_DIR}"
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+
+      - name: Установить cargo-apk
+        run: |
+          set -o pipefail
+          cargo install cargo-apk --locked 2>&1 | tee install-apk.log
+
+      - name: cargo apk build (debug)
+        run: |
+          set -uo pipefail
+          # Чистим прошлые APK, чтобы не принять огрызок за результат.
+          rm -rf target/release/apk target/debug/apk
+          : > build-android.log
+          # Только debug-профиль: release требует ключ в
+          # [package.metadata.android.signing.release], которого у нас нет.
+          cargo apk build >> build-android.log 2>&1 || true
+          tail -n 20 build-android.log || true
+
+          # cargo-apk паникует в конце («Bin is not compatible with Cdylib»),
+          # потому что в пакете одновременно [[bin]] и cdylib. APK к этому
+          # моменту уже собран и подписан, поэтому судим по файлу и размеру.
+          apk="$(ls -S target/debug/apk/zerotier-gui.apk 2>/dev/null | head -1 || true)"
+          if [ -z "${apk:-}" ] || [ "$(stat -c%s "$apk")" -lt 1000000 ]; then
+            echo "APK не собрался" >&2
+            exit 1
+          fi
+          ls -lh "$apk"
+
+      - name: Подписать и приложить APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          exec > >(tee sign-apk.log) 2>&1
+          mkdir -p dist "$HOME/.android"
+
+          BT="$(ls -d "${ANDROID_HOME}"/build-tools/* | sort -V | tail -1)"
+          echo "build-tools: $BT"
+          KS="$HOME/.android/debug.keystore"
+          if [ ! -f "$KS" ]; then
+            echo "создаю debug-keystore"
+            keytool -genkeypair -keystore "$KS" -storetype PKCS12 \
+              -storepass android -keypass android -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+          src="$(ls -S target/debug/apk/*.apk | head -1)"
+          echo "исходный APK: $src ($(stat -c%s "$src") байт)"
+
+          # Выравниваем и переподписываем своим debug-ключом (идемпотентно).
+          "$BT/zipalign" -f -p 4 "$src" dist/aligned.apk
+          "$BT/apksigner" sign \
+            --ks "$KS" --ks-pass pass:android --key-pass pass:android \
+            --ks-key-alias androiddebugkey \
+            --out dist/zerotier-gui-android.apk dist/aligned.apk
+          "$BT/apksigner" verify --verbose dist/zerotier-gui-android.apk | head -5
+
+          # Проверяем, что внутри реально лежат нативные библиотеки.
+          unzip -l dist/zerotier-gui-android.apk | grep -E "lib/(arm64-v8a|armeabi-v7a|x86_64)/"
+          size="$(stat -c%s dist/zerotier-gui-android.apk)"
+          echo "итоговый размер: $size байт"
+          [ "$size" -gt 1000000 ]
+          ls -lh dist/zerotier-gui-android.apk
+          gh release upload "$TAG" dist/zerotier-gui-android.apk --clobber
+
+      - name: Диагностика при падении
+        if: failure()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "### Release / Android: сборка упала"
+            ls -lh target/release/apk target/debug/apk 2>/dev/null || true
+            for f in install-apk.log build-android.log sign-apk.log; do
+              echo "<details><summary>$f</summary>"
+              echo
+              echo '```'
+              tail -n 80 "$f" 2>/dev/null || echo "лога нет"
+              echo '```'
+              echo "</details>"
+            done
+          } > diag.md
+          gh pr comment "$DIAG_PR" --body-file diag.md
