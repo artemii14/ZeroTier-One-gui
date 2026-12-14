@@ -228,31 +228,35 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          exec > >(tee sign-apk.log) 2>&1
           shopt -s nullglob
           mkdir -p dist
-          APK=""
-          for f in target/release/apk/zerotier-gui.apk target/debug/apk/zerotier-gui.apk; do
-            if [ -f "$f" ]; then APK="$f"; break; fi
-          done
-          if [ -z "$APK" ]; then
-            RAW="$(ls target/release/apk/*-unaligned.apk target/debug/apk/*-unaligned.apk 2>/dev/null | head -1 || true)"
-            if [ -z "$RAW" ]; then
-              echo "APK не найден" >&2
-              ls -R target/*/apk 2>/dev/null >&2 || true
-              exit 1
-            fi
-            echo "подписываю $RAW debug-ключом"
-            BT="$(ls -d "${ANDROID_HOME}"/build-tools/* | sort -V | tail -1)"
+
+          mapfile -t signed < <(ls -S target/release/apk/zerotier-gui.apk target/debug/apk/zerotier-gui.apk 2>/dev/null || true)
+          mapfile -t raw < <(ls -S target/release/apk/*-unaligned.apk target/debug/apk/*-unaligned.apk 2>/dev/null || true)
+
+          BT="$(ls -d "${ANDROID_HOME}"/build-tools/* | sort -V | tail -1)"
+          echo "build-tools: $BT"
+          ls -lh target/release/apk target/debug/apk 2>/dev/null || true
+
+          if [ ${#signed[@]} -gt 0 ] && [ "$(stat -c%s "${signed[0]}")" -gt 100000 ]; then
+            echo "использую подписанный APK: ${signed[0]}"
+            cp "${signed[0]}" dist/zerotier-gui-android.apk
+          elif [ ${#raw[@]} -gt 0 ]; then
+            echo "выравниваю и подписываю: ${raw[0]}"
+            "$BT/zipalign" -f 4 "${raw[0]}" dist/aligned.apk
             "$BT/apksigner" sign \
               --ks "$HOME/.android/debug.keystore" \
               --ks-pass pass:android --key-pass pass:android \
               --ks-key-alias androiddebugkey \
-              --out dist/zerotier-gui-android.apk "$RAW"
-            APK=dist/zerotier-gui-android.apk
+              --out dist/zerotier-gui-android.apk dist/aligned.apk
           else
-            cp "$APK" dist/zerotier-gui-android.apk
+            echo "APK не найден" >&2
+            exit 1
           fi
-          ls -lh dist
+
+          "$BT/apksigner" verify --verbose dist/zerotier-gui-android.apk | head -20
+          ls -lh dist/zerotier-gui-android.apk
           gh release upload "$TAG" dist/zerotier-gui-android.apk --clobber
 
       - name: Диагностика при падении
@@ -263,7 +267,8 @@ jobs:
         run: |
           {
             echo "### Release / Android: сборка упала"
-            for f in install-apk.log build-android.log; do
+            ls -lh target/release/apk target/debug/apk 2>/dev/null || true
+            for f in install-apk.log build-android.log sign-apk.log; do
               echo "<details><summary>$f</summary>"
               echo
               echo '```'
