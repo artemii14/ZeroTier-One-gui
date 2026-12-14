@@ -47,7 +47,8 @@ jobs:
           **Windows** — запустить `zerotier-gui-windows-x86_64.exe`
           (SmartScreen: «Подробнее» → «Выполнить в любом случае»).
 
-          **Android** — `adb install -r zerotier-gui.apk`, затем на компьютере
+          **Android** — `adb install -r zerotier-gui-android.apk` (APK подписан debug-ключом,
+разрешите установку из неизвестного источника), затем на компьютере
           `adb reverse tcp:9993 tcp:9993` и вставить токен в «Настройки → Токен».
 
           ### Что нужно знать
