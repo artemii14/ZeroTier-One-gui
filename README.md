@@ -39,6 +39,10 @@ Windows, Linux и Android. Без веб-движков, без Electron и бе
 | Windows x86_64 | `zerotier-gui-windows-x86_64.exe` (≈4,4 МБ) | двойной клик; SmartScreen → «Подробнее» → «Выполнить в любом случае» |
 | Android (arm64-v8a, armeabi-v7a, x86_64) | `zerotier-gui-android.apk` (≈28 МБ) | `adb install -r zerotier-gui-android.apk` |
 
+**Arch Linux (AUR)** — `yay -S zerotier-gui-bin` (готовый бинарник) или
+`yay -S zerotier-gui` (сборка из исходников). Пакет зависит от `zerotier-one`, поэтому демон
+ZeroTier ставится автоматически — отдельно качать его не нужно.
+
 APK подписан debug-ключом — это сборка «поставить и попробовать», а не Play-релиз,
 поэтому Android попросит разрешить установку из неизвестного источника. На телефоне нет
 системного демона ZeroTier: управляйте демоном на компьютере через
@@ -182,6 +186,39 @@ cargo apk run --release          # установить на подключён�
 используйте `adb reverse` (демон на компьютере) — подробности и альтернатива через
 `libzt` + `VpnService` в [docs/ANDROID.md](docs/ANDROID.md).
 
+### Arch Linux (AUR)
+
+Готовые рецепты лежат в репозитории (`packaging/aur/`), поэтому пакет можно собрать и
+проверить локально без публикации:
+
+```bash
+cd packaging/aur/zerotier-gui-bin     # готовый бинарник из Releases
+makepkg -si                            # или: cd ../zerotier-gui && makepkg -si
+
+yay -S zerotier-gui-bin                # из AUR, когда пакет опубликован
+yay -S zerotier-gui                    # вариант «сборка из исходников»
+```
+
+Оба варианта объявляют зависимость `zerotier-one` (пакет есть в официальном репозитории
+`[extra]`), так что демон ZeroTier ставится автоматически; после установки остаётся включить
+сервис — приложение напоминает об этом в сообщении пакета:
+
+```bash
+sudo systemctl enable --now zerotier-one
+```
+
+Публикация (нужен аккаунт AUR и SSH-ключ в профиле AUR):
+
+```bash
+export AUR_SSH_PRIVATE_KEY="$(cat ~/.ssh/id_ed25519)"
+./scripts/aur-push.sh
+```
+
+В GitHub Actions то же самое делает workflow **AUR**: на каждый коммит в `packaging/**`
+пакеты собираются в контейнере `archlinux:latest` (`makepkg -s`, реальная проверка
+зависимостей и `.SRCINFO`), а публикация выполняется вручную (`workflow_dispatch`) и только
+если в секретах репозитория задан `AUR_SSH_PRIVATE_KEY`.
+
 ## Доступ к локальному API
 
 Приложение ищет токен в таком порядке:
@@ -244,4 +281,4 @@ curl -H "X-ZT1-Auth: $(sudo cat /var/lib/zerotier-one/authtoken.secret)" \
 
 ## Лицензия
 
-MIT.
+MIT — полный текст в [LICENSE](LICENSE).
