@@ -25,7 +25,7 @@ pkgbase = zerotier-gui-bin
 	source = zerotier-gui-bin-0.1.0.tar.gz::https://github.com/artemii14/ZeroTier-One-gui/releases/download/v0.1.0/zerotier-gui-linux-x86_64.tar.gz
 	source = zerotier-gui.desktop
 	source = LICENSE
-	sha256sums = SKIP
+	sha256sums = a656b10994a924a1c404d656888c2dc13abf9a256e056ef279b06adbb5582712
 	sha256sums = b0e4d4bcd3ec050357e3513cbc692c99a1c62fe95459b136b8a21d36c74e586b
 	sha256sums = 2ba10c45a664cdd654bebd3a1ff95a2bfaf89c7dba75f649e74dfd162984ea1e
 
