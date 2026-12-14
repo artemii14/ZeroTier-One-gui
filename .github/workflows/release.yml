@@ -193,15 +193,34 @@ jobs:
       - name: cargo apk build
         run: |
           set -uo pipefail
-          # Release-подпись требует ключа ([package.metadata.android.signing.release]).
-          # Если ключ не настроен — откатываемся на debug-APK (подписывается
-          # автоматически debug-ключом и ставится на устройство).
-          if cargo apk build --release 2>&1 | tee build-android.log; then
-            echo "собран release APK"
-          else
-            echo "release-подпись не настроена — собираю debug APK" | tee -a build-android.log
-            cargo apk build 2>&1 | tee -a build-android.log
+          shopt -s nullglob
+
+          build_apk() {
+            cargo apk build "$@" >> build-android.log 2>&1
+          }
+
+          : > build-android.log
+          # 1) Пытаемся собрать release-APK (нужен ключ в
+          #    [package.metadata.android.signing.release]).
+          build_apk --release || true
+          # 2) Если release не вышел (нет ключа) — debug-APK: подписывается
+          #    автоматически debug-ключом и ставится на устройство.
+          if ! ls target/release/apk/*.apk >/dev/null 2>&1; then
+            echo "release-подпись недоступна — собираю debug APK" >> build-android.log
+            build_apk || true
           fi
+
+          # cargo-apk паникует в конце («Bin is not compatible with Cdylib»),
+          # потому что в пакете есть и [[bin]], и cdylib. APK при этом уже
+          # собран и подписан, поэтому судим по наличию файла.
+          files=(target/release/apk/*.apk target/debug/apk/*.apk)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "APK не собрался" >&2
+            tail -n 60 build-android.log >&2
+            exit 1
+          fi
+          ls -lh "${files[@]}"
+          tail -n 5 build-android.log
 
       - name: Приложить APK к релизу
         env:
