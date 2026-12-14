@@ -216,9 +216,10 @@ export AUR_SSH_PRIVATE_KEY="$(cat ~/.ssh/id_ed25519)"
 ```
 
 В GitHub Actions то же самое делает workflow **AUR**: на каждый коммит в `packaging/**`
-пакеты собираются в контейнере `archlinux:latest` (`makepkg -s`, реальная проверка
-зависимостей и `.SRCINFO`), а публикация выполняется вручную (`workflow_dispatch`) и только
-если в секретах репозитория задан `AUR_SSH_PRIVATE_KEY`.
+пакеты собираются в контейнере `archlinux:latest` (`makepkg -s` — реальная проверка
+зависимостей, включая автоматическую установку `zerotier-one`, — и сверка `.SRCINFO`),
+а джоб «Публикация в AUR» отправляет пакеты на aur.archlinux.org, если в секретах
+репозитория задан `AUR_SSH_PRIVATE_KEY` (без секрета он просто предупреждает и выходит).
 
 ## Доступ к локальному API
 

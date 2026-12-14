@@ -7,8 +7,8 @@ name: AUR
 # Оба пакета зависят от `zerotier-one` (он есть в официальном [extra]),
 # поэтому pacman/yay ставят демон ZeroTier автоматически вместе с GUI.
 #
-# Публикация запускается вручную (workflow_dispatch) и только если задан
-# секрет AUR_SSH_PRIVATE_KEY — приватный ключ, добавленный в профиль AUR.
+# Публикация выполняется на пуш в packaging/** (или вручную) и только если
+# задан секрет AUR_SSH_PRIVATE_KEY — приватный ключ, добавленный в профиль AUR.
 
 on:
   push:
@@ -102,7 +102,8 @@ jobs:
   publish:
     name: Публикация в AUR
     needs: arch
-    if: github.event_name == 'workflow_dispatch'
+    # Любой пуш в packaging/** или ручной запуск; PR ничего не публикует.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     env:
       AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
