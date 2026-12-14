@@ -190,6 +190,154 @@ jobs:
           set -o pipefail
           cargo install cargo-apk --locked 2>&1 | tee install-apk.log
 
+      - name: cargo apk build (debug)
+        run: |
+          set -uo pipefail
+          shopt -s nullglob
+          # Чистим прошлые APK, чтобы не принять огрызок за результат.
+          rm -rf target/release/apk target/debug/apk
+          : > build-android.log
+          # Только debug-профиль: release требует ключ в
+          # [package.metadata.android.signing.release], которого у нас нет.
+          cargo apk build >> build-android.log 2>&1 || true
+          tail -n 20 build-android.log || true
+
+          # cargo-apk в конце паникует («Bin is not compatible with Cdylib»),
+          # потому что в пакете одновременно [[bin]] и cdylib. APK к этому
+          # моменту уже собран и подписан, поэтому судим по файлу и размеру.
+          apk="$(ls -S target/debug/apk/zerotier-gui.apk 2>/dev/null | head -1 || true)"
+          if [ -z "${apk:-}" ] || [ "$(stat -c%s "$apk")" -lt 1000000 ]; then
+            echo "APK не собрался" >&2
+            exit 1
+          fi
+          ls -lh "$apk"
+
+      - name: Подписать и приложить APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          exec > >(tee sign-apk.log) 2>&1
+          shopt -s nullglob
+          mkdir -p dist "$HOME/.android"
+
+          BT="$(ls -d "${ANDROID_HOME}"/build-tools/* | sort -V | tail -1)"
+          echo "build-tools: $BT"
+          KS="$HOME/.android/debug.keystore"
+          if [ ! -f "$KS" ]; then
+            echo "создаю debug-keystore"
+            keytool -genkeypair -keystore "$KS" -storetype PKCS12 \
+              -storepass android -keypass android -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+          src="$(ls -S target/debug/apk/*.apk | head -1)"
+          echo "исходный APK: $src ($(stat -c%s "$src") байт)"
+
+          # Выравниваем и переподписываем своим debug-ключом (идемпотентно).
+          "$BT/zipalign" -f -p 4 "$src" dist/aligned.apk
+          "$BT/apksigner" sign \
+            --ks "$KS" --ks-pass pass:android --key-pass pass:android \
+            --ks-key-alias androiddebugkey \
+            --out dist/zerotier-gui-android.apk dist/aligned.apk
+          "$BT/apksigner" verify --verbose dist/zerotier-gui-android.apk | head -5
+
+          # Проверяем, что внутри реально лежат нативные библиотеки.
+          unzip -l dist/zerotier-gui-android.apk | grep -E "lib/(arm64-v8a|armeabi-v7a|x86_64)/"
+          size="$(stat -c%s dist/zerotier-gui-android.apk)"
+          echo "итоговый размер: $size байт"
+          [ "$size" -gt 1000000 ]
+          ls -lh dist/zerotier-gui-android.apk
+          gh release upload "$TAG" dist/zerotier-gui-android.apk --clobber
+
+      - name: Диагностика при падении
+        if: failure()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "### Release / Linux: сборка упала"
+            echo '```'
+            tail -n 60 build.log 2>/dev/null || echo "лога нет"
+            echo '```'
+          } > diag.md
+          gh pr comment "$DIAG_PR" --body-file diag.md
+
+  windows:
+    name: Windows x86_64
+    needs: prepare
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: cargo build --release
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo build --release 2>&1 | tee build-win.log
+
+      - name: Приложить к релизу
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p dist
+          cp target/release/zerotier-gui.exe dist/zerotier-gui-windows-x86_64.exe
+          ls -lh dist
+          gh release upload "$TAG" dist/zerotier-gui-windows-x86_64.exe --clobber
+
+      - name: Диагностика при падении
+        if: failure()
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "### Release / Windows: сборка упала"
+            echo '```'
+            tail -n 60 build-win.log 2>/dev/null || echo "лога нет"
+            echo '```'
+          } > diag.md
+          gh pr comment "$DIAG_PR" --body-file diag.md
+
+  android:
+    name: Android APK
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Android SDK (platform 33, build-tools), NDK и Rust-таргеты
+        run: |
+          set -euo pipefail
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          # cargo-apk требует установленную платформу (android-33) и build-tools с aapt2.
+          yes | "$SDKMANAGER" "platforms;android-33" "build-tools;33.0.2" >/dev/null 2>&1 || \
+            "$SDKMANAGER" "platforms;android-33" "build-tools;33.0.2"
+          NDK_DIR="$(ls -d "${ANDROID_HOME}"/ndk/* 2>/dev/null | sort -V | tail -1 || true)"
+          if [ -z "${NDK_DIR:-}" ]; then
+            yes | "$SDKMANAGER" "ndk;27.0.12077973" >/dev/null 2>&1 || true
+            NDK_DIR="${ANDROID_HOME}/ndk/27.0.12077973"
+          fi
+          echo "ANDROID_NDK_HOME=${NDK_DIR}" >> "$GITHUB_ENV"
+          echo "NDK: ${NDK_DIR}"
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+
+      - name: Установить cargo-apk
+        run: |
+          set -o pipefail
+          cargo install cargo-apk --locked 2>&1 | tee install-apk.log
+
       - name: cargo apk build
         run: |
           set -uo pipefail
