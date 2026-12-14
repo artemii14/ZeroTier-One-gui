@@ -28,6 +28,22 @@ Windows, Linux и Android. Без веб-движков, без Electron и бе
 └───────────────┴──────────────────────────────────────────────────────────────┘
 ```
 
+## Готовые сборки
+
+Все три платформы собираются и публикуются автоматически в GitHub Actions:
+**[releases/latest](https://github.com/artemii14/ZeroTier-One-gui/releases/latest)**
+
+| Платформа | Файл | Запуск |
+|---|---|---|
+| Linux x86_64 | `zerotier-gui-linux-x86_64.tar.gz` (≈3,7 МБ) | `tar -xzf zerotier-gui-linux-x86_64.tar.gz && ./zerotier-gui` |
+| Windows x86_64 | `zerotier-gui-windows-x86_64.exe` (≈4,4 МБ) | двойной клик; SmartScreen → «Подробнее» → «Выполнить в любом случае» |
+| Android (arm64-v8a, armeabi-v7a, x86_64) | `zerotier-gui-android.apk` (≈28 МБ) | `adb install -r zerotier-gui-android.apk` |
+
+APK подписан debug-ключом — это сборка «поставить и попробовать», а не Play-релиз,
+поэтому Android попросит разрешить установку из неизвестного источника. На телефоне нет
+системного демона ZeroTier: управляйте демоном на компьютере через
+`adb reverse tcp:9993 tcp:9993`, а токен вставьте в «Настройки → Токен».
+
 ## Возможности MVP
 
 - **Статус сервиса**: `Online` / `Offline`, версия демона, Node ID (10 символов) с копированием.
@@ -149,7 +165,9 @@ cargo install cargo-apk          # нужен 0.9.6+
 export ANDROID_HOME=$HOME/Android/Sdk
 export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/26.1.10909125
 
-cargo apk build --release        # target/release/apk/zerotier-gui.apk
+# --release требует ключ в [package.metadata.android.signing.release];
+# для локальной сборки проще debug-профиль:
+cargo apk build                  # target/debug/apk/zerotier-gui.apk
 cargo apk run --release          # установить на подключённое устройство
 ```
 
@@ -203,6 +221,7 @@ cargo fmt --check
 | `cargo build --release` | Linux | ✅ бинарник **8.6 МБ** |
 | `cargo build --release` | Windows (MSVC) | ✅ (.exe собирается; единственное предупреждение — коллизия `.pdb`, безвредна) |
 | `cargo fmt --check` | Linux | ✅ форматирование применяется автоматически |
+| `cargo apk build` (debug) | Android, NDK + build-tools | ✅ APK **28 МБ**, 3 ABI, подписан, опубликован в релизе |
 
 CI публикует итоги прогона в PR-комментарий (лог-файлы недоступны из некоторых окружений,
 поэтому вывод `cargo` выгружается прямо в обсуждение PR — заодно это удобно для ревью).
