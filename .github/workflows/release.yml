@@ -222,20 +222,38 @@ jobs:
           ls -lh "${files[@]}"
           tail -n 5 build-android.log
 
-      - name: Приложить APK к релизу
+      - name: Подписать (если нужно) и приложить APK
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           shopt -s nullglob
-          files=(target/release/apk/*.apk target/debug/apk/*.apk)
-          if [ ${#files[@]} -eq 0 ]; then
-            echo "APK не найден" >&2
-            exit 1
+          mkdir -p dist
+          APK=""
+          for f in target/release/apk/zerotier-gui.apk target/debug/apk/zerotier-gui.apk; do
+            if [ -f "$f" ]; then APK="$f"; break; fi
+          done
+          if [ -z "$APK" ]; then
+            RAW="$(ls target/release/apk/*-unaligned.apk target/debug/apk/*-unaligned.apk 2>/dev/null | head -1 || true)"
+            if [ -z "$RAW" ]; then
+              echo "APK не найден" >&2
+              ls -R target/*/apk 2>/dev/null >&2 || true
+              exit 1
+            fi
+            echo "подписываю $RAW debug-ключом"
+            BT="$(ls -d "${ANDROID_HOME}"/build-tools/* | sort -V | tail -1)"
+            "$BT/apksigner" sign \
+              --ks "$HOME/.android/debug.keystore" \
+              --ks-pass pass:android --key-pass pass:android \
+              --ks-key-alias androiddebugkey \
+              --out dist/zerotier-gui-android.apk "$RAW"
+            APK=dist/zerotier-gui-android.apk
+          else
+            cp "$APK" dist/zerotier-gui-android.apk
           fi
-          ls -lh "${files[@]}"
-          gh release upload "$TAG" "${files[@]}" --clobber
+          ls -lh dist
+          gh release upload "$TAG" dist/zerotier-gui-android.apk --clobber
 
       - name: Диагностика при падении
         if: failure()
